@@ -4,7 +4,7 @@
 # "lint clean" are claims that check themselves rather than ones a reader has
 # to take on trust from a commit message. The README's badge points here.
 #
-# The four checks are SEPARATE steps on purpose — typecheck, lint, test, build
+# The checks are SEPARATE steps on purpose — secret scan, typecheck, lint, test, build
 # — so that a red badge names the stage that failed instead of reporting that
 # "verify" failed somewhere. Together they are exactly `pnpm run verify` plus
 # the production build of apps/web, which `verify` does not include and which
@@ -40,6 +40,20 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+
+      # Fails the build on any credential-shaped string in a tracked file, or a
+      # tracked .env: Google AI (Gemini), Razorpay, Anthropic, GitHub tokens and
+      # private keys. Keys live only in an untracked local .env, and the model
+      # recording under fixtures/llm-cache/ is scanned with everything else.
+      - name: Secret scan
+        run: |
+          pattern='AIza[0-9A-Za-z_-]{35}|rzp_(live|test)_[0-9A-Za-z]{14}|sk-ant-(api|admin)[0-9]{2}-[0-9A-Za-z_-]{80,}|gh[pousr]_[0-9A-Za-z]{36}|-----BEGIN [A-Z ]*PRIVATE KEY-----'
+          if git grep -lIE "$pattern"; then
+            echo "::error::credential-shaped string in the files above"; exit 1
+          fi
+          if git ls-files | grep -E '(^|/)\.env(\..+)?$' | grep -v '\.env\.example$'; then
+            echo "::error::an .env file is tracked"; exit 1
+          fi
 
       # No version pin here: pnpm/action-setup reads `packageManager` from
       # package.json, so the runner uses the same pnpm the lockfile was made

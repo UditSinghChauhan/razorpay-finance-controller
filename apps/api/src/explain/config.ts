@@ -190,8 +190,13 @@ function modelId(variable: string, raw: string | undefined, fallback: string): M
  *
  * `env` is a parameter so a test can drive every branch without mutating the
  * process, and it defaults to `process.env` so production has no second path.
+ * `prompts` defaults to the explanation surface's; the run-loop recorder
+ * passes its own.
  */
-export function resolveProvider(env: NodeJS.ProcessEnv = process.env): ProviderResolution {
+export function resolveProvider(
+  env: NodeJS.ProcessEnv = process.env,
+  prompts: ReadonlyMap<string, PromptTemplate> = EXPLAIN_PROMPTS,
+): ProviderResolution {
   const selected = env["ASSAY_EXPLAIN_PROVIDER"];
   // Whether this process was TOLD which provider to use, or fell to the code
   // default because its environment never carried the variable. The failure
@@ -212,7 +217,7 @@ export function resolveProvider(env: NodeJS.ProcessEnv = process.env): ProviderR
   }
 
   const shared = {
-    prompts: EXPLAIN_PROMPTS,
+    prompts,
     maxTokens: positiveInt(env["ASSAY_EXPLAIN_MAX_TOKENS"], DEFAULT_MAX_TOKENS),
     timeoutMs: positiveInt(env["ASSAY_EXPLAIN_TIMEOUT_MS"], DEFAULT_TIMEOUT_MS),
   } as const;

@@ -1,0 +1,153 @@
+import { fileURLToPath } from "node:url";
+import { join } from "node:path";
+
+import {
+  DEFAULT_REPLAY_CACHE_DIR,
+  REPLAY_MANIFEST,
+  diskSink,
+  loadReplayCache,
+  loadReplayManifest,
+  recordedDatasets,
+  reportDataset,
+  type DatasetReport,
+} from "@assay/cli";
+import { ReplayCacheMissError, replayProvider, type LlmProvider } from "@assay/llm";
+
+import { resolveProvider } from "../explain/config.js";
+import { AGENT_PROMPTS } from "./prompts.js";
+import { DEFAULT_MIN_INTERVAL_MS, RecordingProvider } from "./record.js";
+
+/**
+ * `pnpm run agent:record` and `pnpm run agent:report`.
+ *
+ * `record` runs every dataset `recordedDatasets` lists against the model configured in
+ * `.env` and keeps each answer in `fixtures/llm-cache/`; run it again and it
+ * asks only for what is still missing. `report` needs no key: it replays that
+ * cache strictly and prints the same table. Neither prints a credential, a
+ * prompt or a model answer; only counts and the model id.
+ * `ASSAY_RECORD_INTERVAL_MS` sets the gap between live calls (default 4000).
+ */
+
+const ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
+const CACHE_DIR = join(ROOT, DEFAULT_REPLAY_CACHE_DIR);
+
+const out = (line: string): void => {
+  process.stdout.write(`${line}\n`);
+};
+
+function row(r: DatasetReport): string {
+  const calls = (t: DatasetReport["r1"]): string =>
+    t.calls === 0 ? "-" : `${String(t.accepted)}/${String(t.calls)}`;
+  const links =
+    r.nullRef === 0
+      ? "-"
+      : `${String(r.linked)}/${String(r.nullRef)} (offline ${String(r.offlineLinked)})` +
+        (r.wrong === null ? "" : `, wrong ${String(r.wrong)}`);
+  return [
+    r.name.padEnd(26),
+    `R1 ${calls(r.r1)}`.padEnd(10),
+    `R3 ${calls(r.r3)}`.padEnd(8),
+    `linked ${links}`.padEnd(38),
+    `changed vs offline ${String(r.changedVsOffline)}`,
+  ].join(" ");
+}
+
+async function report(provider: LlmProvider): Promise<void> {
+  out("R1, R3: calls the model answered / calls made. linked: bank lines with no reference put with a settlement.");
+  for (const dataset of recordedDatasets(ROOT)) {
+    out(row(await reportDataset(dataset, provider)));
+  }
+}
+
+async function record(): Promise<number> {
+  const resolved = resolveProvider(process.env, AGENT_PROMPTS);
+  if (!resolved.ok) {
+    out(`model: unavailable (${resolved.failure.code}). ${resolved.failure.message}`);
+    return 2;
+  }
+  const live = resolved.provider;
+  const manifest = loadReplayManifest(CACHE_DIR);
+  if (manifest !== null && (manifest.provider !== live.id || manifest.model_id !== live.modelId)) {
+    out(
+      `${DEFAULT_REPLAY_CACHE_DIR} holds ${manifest.provider} / ${manifest.model_id}, and .env selects ` +
+        `${live.id} / ${live.modelId}. One cache holds one model's answers; set .env to match, ` +
+        `or move the old cache aside first.`,
+    );
+    return 2;
+  }
+
+  const sink = diskSink();
+  const cache = new Map(manifest === null ? [] : loadReplayCache(CACHE_DIR));
+  // Written with the first kept answer, so a run that keeps none leaves no
+  // manifest naming an empty cache.
+  let named = manifest !== null;
+  const interval = Number(process.env["ASSAY_RECORD_INTERVAL_MS"] ?? DEFAULT_MIN_INTERVAL_MS);
+  const minIntervalMs = Number.isSafeInteger(interval) && interval >= 0 ? interval : DEFAULT_MIN_INTERVAL_MS;
+  const recorder = new RecordingProvider(live, {
+    cache,
+    minIntervalMs,
+    keep: (key, value) => {
+      if (!named) {
+        sink.write(
+          join(CACHE_DIR, REPLAY_MANIFEST),
+          `${JSON.stringify({ provider: live.id, model_id: live.modelId }, null, 2)}\n`,
+        );
+        named = true;
+      }
+      sink.write(join(CACHE_DIR, `${key}.json`), `${JSON.stringify(value, null, 2)}\n`);
+    },
+  });
+
+  out(
+    `model: ${live.id} / ${live.modelId}; ${String(cache.size)} answers already kept; ` +
+      `at most one call every ${String(minIntervalMs / 1000)} s`,
+  );
+  await report(recorder);
+
+  const missing = recorder.missing();
+  out(`kept ${String(recorder.kept)} new answers; ${String(cache.size)} in ${DEFAULT_REPLAY_CACHE_DIR}`);
+  if (missing.length === 0) {
+    out("complete: every call has a kept answer. `pnpm run agent:report` replays it with no key.");
+    return 0;
+  }
+  const codes = new Map<string, number>();
+  for (const f of live.failures) codes.set(f.code, (codes.get(f.code) ?? 0) + 1);
+  out(
+    `incomplete: ${String(missing.length)} calls have no kept answer (` +
+      [...codes].map(([code, n]) => `${code} x${String(n)}`).join(", ") +
+      "). Run the same command again; it asks only for those.",
+  );
+  return 1;
+}
+
+async function main(): Promise<number> {
+  const mode = process.argv[3];
+  if (mode === "record") return record();
+  if (mode === "report") {
+    const manifest = loadReplayManifest(CACHE_DIR);
+    if (manifest === null) {
+      out(`no ${REPLAY_MANIFEST} in ${DEFAULT_REPLAY_CACHE_DIR}; run pnpm run agent:record first.`);
+      return 2;
+    }
+    out(`replaying ${manifest.provider} / ${manifest.model_id} from ${DEFAULT_REPLAY_CACHE_DIR}, no key used`);
+    try {
+      await report(
+        replayProvider({
+          cache: loadReplayCache(CACHE_DIR),
+          recordedProvider: manifest.provider,
+          recordedModelId: manifest.model_id,
+          strict: true,
+        }),
+      );
+    } catch (error) {
+      if (!(error instanceof ReplayCacheMissError)) throw error;
+      out(`${DEFAULT_REPLAY_CACHE_DIR} is missing an answer this run needs; run pnpm run agent:record.`);
+      return 1;
+    }
+    return 0;
+  }
+  out("usage: assay-api agent record|report");
+  return 2;
+}
+
+process.exitCode = await main();

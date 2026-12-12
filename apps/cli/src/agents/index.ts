@@ -225,7 +225,7 @@ export { boundAssayProbeAgent };
  * does not.
  */
 export {
-  RUN_ENGINE_COMMIT, ZERO_SOLVE_OUTCOMES, runAssayComposedFull, runIdentityFor,
+  RUN_ENGINE_COMMIT, ZERO_SOLVE_OUTCOMES, narrationAnchors, runAssayComposedFull, runIdentityFor,
 } from "./assay.js";
 export type {
   RunIdentity,

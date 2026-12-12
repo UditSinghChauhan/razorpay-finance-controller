@@ -884,6 +884,13 @@ export interface AssayComposeOptions {
    * candidates under `anchor()`'s unique-exact-key rule and no other.
    */
   readonly narrations?: ReadonlyMap<string, string>;
+  /**
+   * The provider every model call goes to, bound by a composition root that
+   * may reach the network (`apps/api`'s recorder). `undefined` builds it from
+   * `config.llm_mode` as before, which is the only path this package takes;
+   * a caller that binds one states which it is in `config.llm_mode`.
+   */
+  readonly provider?: LlmProvider;
 }
 
 /**
@@ -1128,6 +1135,37 @@ async function narrationUtrs(
   return out;
 }
 
+/**
+ * Each narrated null-ref bank line -> the `settlement_id` S1 anchored it to
+ * through R1's candidates, or `null`. The run's own S1 view, recomputed for a
+ * report: the same `narrationUtrs` and `anchor()` the run composes, so with a
+ * replaying `provider` it is the run's answer, call for call. Call records are
+ * discarded; `runId` names them and is not in the cache key.
+ */
+export async function narrationAnchors(
+  provider: LlmProvider,
+  runId: RunId,
+  observations: readonly Observation[],
+  narrations: ReadonlyMap<string, string>,
+): Promise<ReadonlyMap<string, string | null>> {
+  const sorted = [...observations].sort((a, b) => compare(a.obs_id, b.obs_id));
+  const utrs = await narrationUtrs(provider, runId, sorted, narrations, []);
+  const byObsId = new Map(sorted.map((o) => [o.obs_id as string, o]));
+  const linked = new Map<string, string>();
+  for (const link of anchor(sorted, utrs).links) {
+    const settlement = byObsId.get(link.source_obs_id);
+    if (link.anchor === "AN2" && settlement?.kind === "settlement") {
+      linked.set(link.target_obs_id, settlement.payload.id);
+    }
+  }
+  const out = new Map<string, string | null>();
+  for (const id of utrs.keys()) {
+    const line = byObsId.get(id);
+    if (line?.kind === "bank_line") out.set(line.payload.bank_line_id, linked.get(id) ?? null);
+  }
+  return out;
+}
+
 async function runAssayComposed(
   input: AgentInput,
   options: AssayComposeOptions,
@@ -1149,14 +1187,16 @@ async function runAssayComposed(
   // rather than this file's: a second spelling of a default is a second place it
   // is decided. No environment is read -- `resolveConfig` takes it as an
   // argument, and an agent has none.
-  const provider = buildProvider({
-    ...resolveConfig(
-      { command: null, flags: new Map<string, string | true>(), positional: [] },
-      {},
-    ),
-    llmProvider: config.llm_mode,
-    strictReplay: config.strict_replay,
-  });
+  const provider =
+    options.provider ??
+    buildProvider({
+      ...resolveConfig(
+        { command: null, flags: new Map<string, string | true>(), positional: [] },
+        {},
+      ),
+      llmProvider: config.llm_mode,
+      strictReplay: config.strict_replay,
+    });
 
   // --- run-level facts ----------------------------------------------------
   const sorted = [...observations].sort((a, b) => compare(a.obs_id, b.obs_id));

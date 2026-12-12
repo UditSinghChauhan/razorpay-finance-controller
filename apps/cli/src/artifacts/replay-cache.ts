@@ -1,7 +1,8 @@
+import { LLM_PROVIDER_IDS, type LlmProviderId } from "@assay/ledger";
 import type { ReplayCache } from "@assay/llm";
 
 import { CliError, EXIT } from "../errors.js";
-import { basename, isDirectory, readText, resolve } from "../fs/io.js";
+import { basename, exists, isDirectory, join, readText, resolve } from "../fs/io.js";
 import { readdirJson } from "../fs/json-dir.js";
 
 /**
@@ -36,6 +37,18 @@ import { readdirJson } from "../fs/json-dir.js";
 /** A cache-key filename: 64 lowercase hex characters and `.json`. */
 const ENTRY = /^([0-9a-f]{64})\.json$/;
 
+/**
+ * The one file in a cache that is not an entry: which provider and model
+ * recorded it. The key hashes both, so a replay that does not know them misses
+ * every entry. One cache directory holds one model's responses.
+ */
+export const REPLAY_MANIFEST = "manifest.json";
+
+export interface ReplayManifest {
+  readonly provider: LlmProviderId;
+  readonly model_id: string;
+}
+
 export class ReplayCacheError extends CliError {
   constructor(message: string) {
     super(message, EXIT.FAILURE);
@@ -66,6 +79,7 @@ export function loadReplayCache(dir: string): ReplayCache {
   const cache = new Map<string, unknown>();
   for (const path of readdirJson(dir)) {
     const name = basename(path);
+    if (name === REPLAY_MANIFEST) continue;
     const match = ENTRY.exec(name);
     if (match === null || match[1] === undefined) {
       throw new ReplayCacheError(
@@ -89,4 +103,28 @@ export function loadReplayCache(dir: string): ReplayCache {
     cache.set(match[1], parsed);
   }
   return cache;
+}
+
+/** The manifest under `dir`, or `null` for a cache recorded without one. */
+export function loadReplayManifest(dir: string): ReplayManifest | null {
+  const path = join(dir, REPLAY_MANIFEST);
+  if (!exists({ path, zone: "AGENT" })) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(readText({ path, zone: "AGENT" }));
+  } catch {
+    parsed = null;
+  }
+  const { provider, model_id } = (parsed ?? {}) as Record<string, unknown>;
+  if (
+    !(LLM_PROVIDER_IDS as readonly unknown[]).includes(provider) ||
+    typeof model_id !== "string" ||
+    model_id === ""
+  ) {
+    throw new ReplayCacheError(
+      `${JSON.stringify(path)} must be {"provider": <one of ${LLM_PROVIDER_IDS.join(", ")}>, ` +
+        `"model_id": <non-empty string>}.`,
+    );
+  }
+  return { provider: provider as LlmProviderId, model_id };
 }

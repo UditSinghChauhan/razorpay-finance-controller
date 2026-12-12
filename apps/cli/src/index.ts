@@ -140,7 +140,13 @@ export {
   type SweepPoint,
 } from "./bench/sweep.js";
 export { loadLedgerEvents } from "./artifacts/ledger-events.js";
-export { loadReplayCache, ReplayCacheError } from "./artifacts/replay-cache.js";
+export {
+  RECORD_SEED, recordedDatasets, reportDataset, runDataset,
+  type CallTally, type DatasetReport, type RecordedDataset,
+} from "./recording.js";
+export {
+  REPLAY_MANIFEST, ReplayCacheError, loadReplayCache, loadReplayManifest, type ReplayManifest,
+} from "./artifacts/replay-cache.js";
 export {
   METRICS_FILE, REPORT_PATH, RUNS_ROOT, metricsPath, runRoot,
 } from "./artifacts/metrics-path.js";

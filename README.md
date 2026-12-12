@@ -667,6 +667,24 @@ reads** is present, and never prints it — `ANTHROPIC_API_KEY` on the default
 API itself prints the provider and model it resolved as its second startup line,
 so a `.env` that did not reach the server is visible before any request is made.
 
+### The model inside the run loop
+
+Two roles inside the run can go to the model selected in `.env`: `R1` reads a
+bank narration for reference candidates, and `R3` picks the next probe on an
+ambiguous case. Neither decides anything: `R1`'s candidates must appear verbatim
+in the narration and anchor only on a unique exact (UTR, amount) match, and
+`R3`'s probe must name an id the case offers. The answers are recorded once and
+committed under `fixtures/llm-cache/` (its `manifest.json` names the model), so
+CI and everyone else replay them with no key.
+
+    pnpm run agent:record   # live: asks only for answers not yet kept; prints counts only
+    pnpm run agent:report   # no key: strict replay of the committed answers, same table
+    pnpm assay run --dataset demo/demo-500 --llm=replay
+
+The datasets are synthetic (`apps/cli/src/recording.ts`): the six bench-v2
+families at test seed 7001, one of them with a prompt injection written into
+its narrations, and the four demos.
+
 Consumer AI subscriptions (Claude Pro, ChatGPT Go, Google AI Pro and equivalents)
 are **not** API credentials and are never used as such. The only supported live
 path is a metered API key; the default `offline` provider needs none.
