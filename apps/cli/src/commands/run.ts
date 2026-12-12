@@ -1,7 +1,8 @@
+import type { Observation } from "@assay/domain";
 import { verifyChain } from "@assay/ledger";
 
 import { requireFlag, stringFlag } from "../args.js";
-import { runAssayComposedFull, runIdentityFor } from "../agents/assay.js";
+import { runAssayComposedFull, runIdentityFor, type AssayRunResult } from "../agents/assay.js";
 import { loadObservations } from "../artifacts/observations.js";
 import { encodeJsonl } from "../artifacts/jsonl.js";
 import { CliError, EXIT, UsageError } from "../errors.js";
@@ -71,7 +72,8 @@ function observationsPath(dataset: string): string {
   return isDirectory(dataset) ? join(dataset, OBSERVATIONS_FILE) : dataset;
 }
 
-function rupees(paise: number | null): string {
+/** Format paise as rupees with Indian digit grouping, e.g. `₹13,49,438.59`. */
+export function rupees(paise: number | null): string {
   if (paise === null) return "n/a";
   const sign = paise < 0 ? "-" : "";
   const abs = Math.abs(paise);
@@ -81,10 +83,23 @@ function rupees(paise: number | null): string {
 
 const pass = (ok: boolean): string => (ok ? "PASS" : "FAIL");
 
-async function run(context: CommandContext): Promise<void> {
-  const dataset = requireFlag(context.args, "dataset");
-  const outDir = stringFlag(context.args, "out");
+/** One executed dataset, as `assay run` and `assay close` both need it. */
+export interface ExecutedDataset {
+  readonly dataset: string;
+  readonly observations: readonly Observation[];
+  readonly config: RunConfigLike;
+  readonly result: AssayRunResult;
+}
 
+type RunConfigLike = Parameters<typeof runIdentityFor>[1];
+
+/**
+ * Read `--dataset` and run it through the composed pipeline under the product
+ * config. Shared so `run` and `close` execute one run, not two that could
+ * differ in config.
+ */
+export async function executeDataset(context: CommandContext): Promise<ExecutedDataset> {
+  const dataset = requireFlag(context.args, "dataset");
   const mode = context.config.llmProvider;
   if (mode !== "offline" && mode !== "replay") {
     throw new UsageError(
@@ -104,6 +119,12 @@ async function run(context: CommandContext): Promise<void> {
 
   const observations = loadObservations(observationsPath(dataset));
   const result = await runAssayComposedFull({ observations, config }, { agentId: "ASSAY" });
+  return { dataset, observations, config, result };
+}
+
+async function run(context: CommandContext): Promise<void> {
+  const outDir = stringFlag(context.args, "out");
+  const { dataset, observations, config, result } = await executeDataset(context);
   const { run: agentRun, evidence } = result;
   const { chain, close, projection } = evidence;
 

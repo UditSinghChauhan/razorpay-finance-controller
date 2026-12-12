@@ -11,7 +11,6 @@ import { UsageError } from "./errors.js";
  *   ASSAY_LLM_PROVIDER   offline | replay | anthropic | openai-compatible | gemini
  *   ASSAY_LLM_MODEL_ID   "rules-v1" for offline
  *   ASSAY_STRICT_REPLAY  DECISION_BRIEF.md §L.1 rule 11
- *   ASSAY_DB_PATH        ARCHITECTURE.md §8's single-file SQLite database
  *
  *   --llm=<id>           ARCHITECTURE.md §6.5: "all interchangeable at runtime"
  *   --strict-replay      §L.1 rule 11
@@ -36,8 +35,6 @@ export interface CliConfig {
   readonly llmModelId: string;
   /** `§L.1` rule 11. A cache miss is a hard error. */
   readonly strictReplay: boolean;
-  /** `ARCHITECTURE.md §8`'s database path. Recorded; see `commands/run.ts`. */
-  readonly dbPath: string;
   /**
    * `AL5`: *"refuses to print, log or write any ground-truth field; only
    * aggregate metrics are emitted."*
@@ -105,7 +102,6 @@ export function resolveConfig(
     llmProvider,
     llmModelId: stringFlag(parsed, "llm-model") ?? env["ASSAY_LLM_MODEL_ID"] ?? "rules-v1",
     strictReplay,
-    dbPath: env["ASSAY_DB_PATH"] ?? "./runs/assay.sqlite",
     sealed: boolFlag(parsed, "sealed"),
   });
 }

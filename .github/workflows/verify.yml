@@ -1,8 +1,8 @@
 # `pnpm run verify`, run in public on every push.
 #
-# This workflow exists so that "3,691 tests across 152 files, no type errors,
-# lint clean" is a claim that checks itself rather than one a reader has to
-# take on trust from a commit message. The README's badge points here.
+# This workflow exists so that the README's test count, "no type errors" and
+# "lint clean" are claims that check themselves rather than ones a reader has
+# to take on trust from a commit message. The README's badge points here.
 #
 # The four checks are SEPARATE steps on purpose — typecheck, lint, test, build
 # — so that a red badge names the stage that failed instead of reporting that

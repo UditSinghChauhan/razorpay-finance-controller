@@ -51,10 +51,9 @@ async function run(): Promise<void> {
     "report",
     "packages/eval (src/report/)",
     "DECISION_BRIEF.md §C T0-13, §K; ARCHITECTURE.md §3; EVALUATION_SPEC.md §5.4",
-    `the renderer is packages/eval's and is not written, and there is no scored run to ` +
-      `render: assay bench is itself blocked. EVALUATION_SPEC.md §5.5 forbids reporting a ` +
-      `number that does not exist in a committed run artifact, so a renderer built ahead of ` +
-      `the artifacts it reads would produce exactly the numbers that rule prohibits.`,
+    `the renderer is packages/eval's and is not written. The sealed run's 50 metrics.json ` +
+      `files are committed under runs/seal-v1.0.13/test/ and are the artifacts it will read; ` +
+      `EVALUATION_SPEC.md §5.5 admits only figures that exist in them.`,
   );
 }
 

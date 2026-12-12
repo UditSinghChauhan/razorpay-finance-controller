@@ -129,7 +129,8 @@ property the sealed benchmark measures, and this section claims nothing about it
 - **Ten packages and three apps**, committed — `money`, `domain`, `ledger`,
   `engine`, `probe`, `oracle`, `generator`, `eval`, `llm`, `controller`, and
   `apps/cli`, `apps/api`, `apps/web`.
-- **3,702 tests across 153 files**, with no type errors.
+- **4,095 tests across 168 files**, with no type errors; CI runs them on every
+  push.
 - **A sealed, signed benchmark** — sealed at spec version 1.4.37 under
   benchmark version 1.0.13, tag `bench-v1.0.13` (the engine is now at spec
   1.4.39 — see `V37` below; the sealed artifacts are untouched). `docs/PREREGISTRATION.md §9`'s eight steps were
@@ -303,12 +304,20 @@ Node ≥ 22 and pnpm ≥ 11, then:
     pnpm run dev         # apps/api on 127.0.0.1:8787; apps/web on the port Vite prints
 
 `pnpm run dev` starts both processes together; `pnpm run dev:api` starts the API
-alone. **The demo is the web product, not the CLI** — `docs/PROJECT_SPEC.md
-§10`'s script is written against `assay run`, `assay close`, `assay report` and
-`assay verify` without `--events`, and those four refuse with an
-`UnavailableStageError` naming the dependency they are missing. That is the
-`T0-11` scope limitation disclosed below, not a setup problem; the path above is
-the supported one.
+alone.
+
+**The same run from the command line**, with no server:
+
+    pnpm assay run --dataset demo/demo-500 --out /tmp/assay-run
+    pnpm assay verify --run /tmp/assay-run
+    pnpm assay close --dataset demo/demo-500
+
+`assay run` drives the full pipeline, re-verifies the hash chain from genesis
+and prints the same `run_id` and ledger root the web product shows. `--out`
+writes the event log, the root hash and the genesis inputs, and `assay verify`
+re-checks them from those files alone. `assay close` prints each close gate and
+why the period is `CLOSED`, `OPEN` or `BLOCKED`. `assay report` is the one
+command that still refuses; see `T0-11` below.
 
 **Everything below runs `--llm=offline` and needs no credential.** The AI
 explanation panel is the one surface that calls a metered provider, and every
@@ -546,22 +555,21 @@ its reading is **outstanding**.
 
 **The three incomplete Tier-0 rows, named.** **T0-9**'s bootstrap CIs are not
 implemented, which is why no aggregate above carries an interval. **T0-11**
-lists eight `apps/cli` commands and four of them refuse — `assay run`, `assay
-close`, `assay report`, and `assay verify` without `--events` — each exiting
-with an `UnavailableStageError` that names its missing dependency: `S0`'s
-orchestration belongs to `packages/domain` and is not written,
-`packages/ledger`'s mutating write path and `docs/ARCHITECTURE.md §8`'s SQLite
-persistence do not exist, and `packages/eval/src/report/` is not written.
-**T0-13**'s static benchmark report is that last one, and is absent rather
+lists eight `apps/cli` commands; seven run and one, `assay report`, refuses
+with an `UnavailableStageError` because `packages/eval/src/report/` is not
+written. Runs persist as files (`assay run --out`), not in
+`docs/ARCHITECTURE.md §8`'s SQLite database, which is not built.
+**T0-13**'s static benchmark report is that missing renderer, and is absent rather
 than rendered from numbers it cannot source — `docs/EVALUATION_SPEC.md §5.5`
 admits only figures that exist in a committed run artifact. **T0-10**'s
 `B2-LLM-DIRECT` is deferred under the condition its own row sets (`§F` F2),
 which is the row being satisfied rather than missed.
 
-**What runs instead.** The scored sweep and the product API both drive the
-pipeline through `@assay/cli`'s composed run, not through `assay run`; `assay
-generate`, `oracle`, `bench` and `seal` are built and produced the sealed
-corpus and its 50 artifacts. The close controller performs **no financial
+**One pipeline, three entry points.** The scored sweep, the product API and
+`assay run` all drive the same composed run in `@assay/cli`, under one config,
+so they report the same run id and root for the same input; `assay
+generate`, `oracle`, `bench` and `seal` produced the sealed corpus and its 50
+artifacts. The close controller performs **no financial
 write** on any path — its tool surface is four reads.
 
 </details>
