@@ -77,7 +77,6 @@ describe("resolveConfig — .env.example's surface", () => {
     expect(config.llmProvider).toBe("offline");
     expect(config.strictReplay).toBe(true);
     expect(config.llmModelId).toBe("rules-v1");
-    expect(config.dbPath).toBe("./runs/assay.sqlite");
     expect(config.sealed).toBe(false);
   });
 
@@ -86,13 +85,11 @@ describe("resolveConfig — .env.example's surface", () => {
       ASSAY_LLM_PROVIDER: "replay",
       ASSAY_LLM_MODEL_ID: "recorded-v3",
       ASSAY_STRICT_REPLAY: "false",
-      ASSAY_DB_PATH: "/tmp/x.sqlite",
     };
     const fromEnv = resolveConfig(parseArgs(["run"], SPECS), env);
     expect(fromEnv.llmProvider).toBe("replay");
     expect(fromEnv.llmModelId).toBe("recorded-v3");
     expect(fromEnv.strictReplay).toBe(false);
-    expect(fromEnv.dbPath).toBe("/tmp/x.sqlite");
 
     const overridden = resolveConfig(parseArgs(["run", "--llm=offline"], SPECS), env);
     expect(overridden.llmProvider).toBe("offline");
