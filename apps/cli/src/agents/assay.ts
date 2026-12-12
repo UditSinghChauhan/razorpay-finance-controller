@@ -1027,6 +1027,51 @@ export interface AssayRunResult extends ComposedRun {
 }
 
 /** `ARCHITECTURE.md §10`'s interface, composed. */
+/**
+ * The build identity `DATA_MODEL.md §16` binds a run's genesis to, as the third
+ * of `(dataset_hash, engine_commit, config_hash)`. One constant, so a persisted
+ * manifest and the chain it describes cannot name different builds.
+ */
+export const RUN_ENGINE_COMMIT: string = SPEC_VERSION;
+
+/** A run's identity: its id and the two content hashes its genesis is bound to. */
+export interface RunIdentity {
+  readonly run_id: RunId;
+  readonly dataset_hash: Sha256;
+  readonly config_hash: Sha256;
+  readonly engine_commit: string;
+}
+
+/**
+ * The run's identity, from its observations and its config alone.
+ *
+ * Exported so a caller that persists a run (`assay run`) writes the same
+ * `dataset_hash` and `config_hash` the chain's genesis was computed from,
+ * instead of re-deriving them: `assay verify` recomputes genesis from the
+ * manifest, so a second derivation that drifted would fail verification of a
+ * run that is in fact intact. The order of `observations` does not matter; they
+ * are sorted on `obs_id` here, as the run sorts them.
+ */
+export function runIdentityFor(
+  observations: readonly Observation[],
+  config: RunConfig,
+): RunIdentity {
+  const sorted = [...observations].sort((a, b) => compare(a.obs_id, b.obs_id));
+  const datasetHash = hashCanonical(sorted.map((o) => [o.obs_id, o.ingest_hash]));
+  const configHash = hashCanonical({
+    llm_mode: config.llm_mode,
+    seed: config.seed,
+    split: config.split,
+    strict_replay: config.strict_replay,
+  });
+  return {
+    run_id: idFor("run_", `${datasetHash}${configHash}`) as RunId,
+    dataset_hash: datasetHash,
+    config_hash: configHash,
+    engine_commit: RUN_ENGINE_COMMIT,
+  };
+}
+
 async function runAssayComposed(
   input: AgentInput,
   options: AssayComposeOptions,
@@ -1075,14 +1120,11 @@ async function runAssayComposed(
   const periodFrom = (stamps.length === 0 ? 1 : Math.min(...stamps)) as UnixSeconds;
   const periodTo = (stamps.length === 0 ? 1 : Math.max(...stamps)) as UnixSeconds;
 
-  const datasetHash = hashCanonical(sorted.map((o) => [o.obs_id, o.ingest_hash]));
-  const configHash = hashCanonical({
-    llm_mode: config.llm_mode,
-    seed: config.seed,
-    split: config.split,
-    strict_replay: config.strict_replay,
-  });
-  const runId = idFor("run_", `${datasetHash}${configHash}`) as RunId;
+  const {
+    run_id: runId,
+    dataset_hash: datasetHash,
+    config_hash: configHash,
+  } = runIdentityFor(sorted, config);
 
   // --- S1, and the S1 -> S2 seam ------------------------------------------
   const anchors = anchor(sorted);
@@ -1242,7 +1284,7 @@ async function runAssayComposed(
   // --- the ledger ---------------------------------------------------------
   const genesis = computeGenesisHash({
     dataset_hash: datasetHash,
-    engine_commit: SPEC_VERSION,
+    engine_commit: RUN_ENGINE_COMMIT,
     config_hash: configHash,
   });
   // The agent's product is the AgentRun it returns. `§L.2` places persistence

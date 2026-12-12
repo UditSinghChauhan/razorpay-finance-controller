@@ -6,10 +6,10 @@ import { COMMANDS, flagsFor, type Command } from "./commands/index.js";
 /**
  * Usage text.
  *
- * Every command carries its `DECISION_BRIEF.md §C` T0-11 summary, and the five
- * that cannot run yet say so on the line where a user would otherwise discover
- * it by running them. `report` joined the list at spec 1.4.29 (`DATA_MODEL.md
- * §22.2` M48), appended rather than renumbered. `ARCHITECTURE.md §3` calls the CLI *"the real interface;
+ * Every command carries its `DECISION_BRIEF.md §C` T0-11 summary, and the two
+ * that cannot run yet (`close`, `report`) say so when run, naming what they are
+ * missing. `report` joined the list at spec 1.4.29 (`DATA_MODEL.md §22.2` M48),
+ * appended rather than renumbered. `ARCHITECTURE.md §3` calls the CLI *"the real interface;
  * the UI is a view over it"*, which makes an honest surface part of the
  * deliverable rather than a courtesy.
  */
@@ -43,9 +43,12 @@ export function usage(command: Command | null): string {
     "Global flags:",
     ...flagLines(null),
     "",
-    "The full pipeline is designed to run with no API key and no network:",
+    "The full pipeline runs with no API key and no network:",
     "--llm=offline is the default (DECISION_BRIEF.md §L.1 rule 10), and every",
-    "metered provider is refused (ARCHITECTURE.md §6.5).",
+    "metered provider is refused (ARCHITECTURE.md §6.5). Try:",
+    "",
+    "  assay run --dataset demo/demo-500 --out /tmp/assay-run",
+    "  assay verify --run /tmp/assay-run",
   ].join("\n");
 }
 

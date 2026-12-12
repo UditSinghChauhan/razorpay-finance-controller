@@ -224,8 +224,11 @@ export { boundAssayProbeAgent };
  * `src/agents/assay.js` directly. The composition stays private; its result
  * does not.
  */
-export { ZERO_SOLVE_OUTCOMES, runAssayComposedFull } from "./assay.js";
+export {
+  RUN_ENGINE_COMMIT, ZERO_SOLVE_OUTCOMES, runAssayComposedFull, runIdentityFor,
+} from "./assay.js";
 export type {
+  RunIdentity,
   AssayComposeOptions,
   AssayRunResult,
   ComposedRun,

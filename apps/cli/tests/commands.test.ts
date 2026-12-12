@@ -23,11 +23,12 @@ import { reconReportRows, recorder } from "./fixtures.js";
  * `DECISION_BRIEF.md §C` T0-11 — `generate · oracle · run · bench · close ·
  * verify · seal · report`.
  *
- * Every command is registered. Five report the dependency that blocks them
- * rather than working around it, and this suite asserts **which** dependency
- * each names — a command that failed for a reason nobody recorded would be
- * indistinguishable from one that is merely broken. `report` joined the list at
- * spec 1.4.29 (`DATA_MODEL.md §22.2` M48).
+ * Every command is registered. Two (`close`, `report`) report the dependency
+ * that blocks them rather than working around it, and this suite asserts
+ * **which** dependency each names — a command that failed for a reason nobody
+ * recorded would be indistinguishable from one that is merely broken. `run`
+ * left that list when it was wired to the composed pipeline the API and the
+ * sweep already drive.
  *
  * **No benchmark data is produced anywhere in this file.** `PREREGISTRATION.md
  * §6.1` holds the test split until `§9` step 1's signed tag and the operator's
@@ -114,12 +115,10 @@ describe("the top-level surface", () => {
 
 describe("blocked commands name their owner and their citation", () => {
   // `bench` left this list at spec 1.4.32 (register row `DATA_MODEL.md §22.2`
-  // M51, implementation item (2)): it composes the injected agents, executes
-  // §5.1's ε curve and §5.3's τ sweep, and writes M48's metrics.json. Three
-  // commands remain blocked, each on a package that still owes a piece.
+  // M51, implementation item (2)), and `run` left it when it was wired to the
+  // composed pipeline. Two commands remain blocked.
   const expected = [
     { argv: ["close", "--run", "runs/x"], owner: "packages/ledger", cite: "RECONCILIATION_SPEC.md §10.1" },
-    { argv: ["run", "--dataset", "bench/dev/2000"], owner: "packages/domain", cite: "ARCHITECTURE.md §3" },
     { argv: ["report"], owner: "packages/eval (src/report/)", cite: "DECISION_BRIEF.md §C T0-13" },
   ] as const;
 
@@ -135,16 +134,51 @@ describe("blocked commands name their owner and their citation", () => {
       expect(result.sink.files.size).toBe(0);
     });
   }
+});
 
-  it("assay run still constructs the provider, which is the half T0-11 does hold", async () => {
-    // "Full pipeline runs from a clean checkout with no API key" — the provider
-    // half of that criterion is met and is visible before the block.
-    const result = await run(["run", "--dataset", "bench/dev/2000"]);
-    expect(result.out).toContain("llm_provider        offline");
-    expect(result.out).toContain("requires_network    false");
-    expect(result.out).toContain("metered_cost        false");
+describe("assay run", () => {
+  const DEMO = join(import.meta.dirname, "../../../demo/demo-500");
+
+  it("runs a demo dataset end to end, re-verifies the chain, and writes nothing without --out", async () => {
+    const result = await run(["run", "--dataset", DEMO]);
+    expect(result.code, result.err).toBe(EXIT.OK);
+    expect(result.out).toMatch(/^run_id {14}run_[0-9a-f]{64}$/m);
+    expect(result.out).toMatch(/^ledger_root_hash {4}[0-9a-f]{64}$/m);
+    expect(result.out).toContain("observations        500");
+    expect(result.out).toContain("G4 hash chain       PASS");
+    expect(result.out).toContain("G2 trial balance    PASS");
+    expect(result.sink.files.size).toBe(0);
   });
 
+  it("accepts the observations file as well as its directory, and the run is the same", async () => {
+    const byDir = await run(["run", "--dataset", DEMO]);
+    const byFile = await run(["run", "--dataset", join(DEMO, "observations.jsonl")]);
+    const root = (out: string): string | undefined => /^ledger_root_hash {4}(\S+)$/m.exec(out)?.[1];
+    expect(root(byFile.out)).toBeDefined();
+    expect(root(byFile.out)).toBe(root(byDir.out));
+  });
+
+  it("with --out, writes the three files assay verify reads, and they verify", async () => {
+    const dir = tempDir();
+    const result = await run(["run", "--dataset", DEMO, "--out", dir]);
+    expect(result.code, result.err).toBe(EXIT.OK);
+    expect([...result.sink.files.keys()].sort()).toEqual(
+      [join(dir, "ledger_events.jsonl"), join(dir, "ledger_root_hash.txt"), join(dir, "manifest.json")].sort(),
+    );
+    for (const [path, contents] of result.sink.files) writeFileSync(path, contents, "utf8");
+
+    const verified = await run(["verify", "--run", dir]);
+    expect(verified.code, verified.err).toBe(EXIT.OK);
+    expect(verified.out).toContain("G4 hash chain       PASS");
+    const runRoot = /^ledger_root_hash {4}(\S+)$/m.exec(result.out)?.[1];
+    expect(verified.out).toContain(`recomputed_root     ${String(runRoot)}`);
+  });
+
+  it("refuses a live provider as a usage error", async () => {
+    const result = await run(["run", "--dataset", DEMO, "--llm=anthropic"]);
+    expect(result.code).toBe(EXIT.USAGE);
+    expect(result.sink.files.size).toBe(0);
+  });
 });
 
 describe("assay oracle", () => {
