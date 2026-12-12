@@ -1,5 +1,6 @@
 import {
   PRODUCT_RUN_CONFIG,
+  loadNarrations,
   loadObservations,
   runAssayComposedFull,
   type AssayRunResult,
@@ -96,12 +97,12 @@ export class RunRegistry {
    * *"thin HTTP over engine + ledger"* means.
    */
   async create(dataset: DemoDatasetId): Promise<StoredRun> {
-    const observations = loadObservations(
-      observationsPathFor(dataset, this.#datasetRoot),
-    );
+    const path = observationsPathFor(dataset, this.#datasetRoot);
+    const observations = loadObservations(path);
+    const narrations = loadNarrations(path);
     const result = await runAssayComposedFull(
       { observations, config: OFFLINE },
-      { agentId: "ASSAY" },
+      { agentId: "ASSAY", ...(narrations === null ? {} : { narrations }) },
     );
 
     const stored: StoredRun = {

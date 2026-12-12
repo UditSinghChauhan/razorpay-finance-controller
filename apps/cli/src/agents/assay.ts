@@ -51,7 +51,16 @@ import type {
   RunConfig,
   ScoredLlmMode,
 } from "@assay/eval";
-import type { LlmCall, R3CertificateSummary } from "@assay/llm";
+import {
+  R1OutputSchema,
+  R1_SYSTEM_PROMPT_ID,
+  adjudicate,
+  groundR1,
+  type LlmCall,
+  type LlmProvider,
+  type R1Output,
+  type R3CertificateSummary,
+} from "@assay/llm";
 import {
   attemptClose,
   computeGenesisHash,
@@ -864,6 +873,17 @@ export interface AssayComposeOptions {
    * (`PREREGISTRATION.md §10` V41 states what that does to `G8`'s spirit).
    */
   readonly probeExecutor?: ProbeExecutor;
+  /**
+   * Quarantined bank narrations, `obs_id` -> raw text, bound by the composition
+   * root from a dataset's `untrusted_text.jsonl` (`ARCHITECTURE.md §4`
+   * boundary 1). It lives here for `probeExecutor`'s reason: an agent's inputs
+   * are observations and configuration only.
+   *
+   * `undefined` is the run every pin records. Present, each bank line with no
+   * `bank_ref` has its narration offered to `R1`, and S1 may anchor it on the
+   * candidates under `anchor()`'s unique-exact-key rule and no other.
+   */
+  readonly narrations?: ReadonlyMap<string, string>;
 }
 
 /**
@@ -997,7 +1017,7 @@ export interface RunEvidence {
   /** Layer B — balances re-projected from the event log, never cached. */
   readonly projection: LedgerProjection;
   /**
-   * `DATA_MODEL.md §19`'s per-call record for every `R3` call the run made,
+   * `DATA_MODEL.md §19`'s per-call record for every `R1` and `R3` call the run made,
    * accepted, rejected or declined, in the order made — `§19`: *"`provider` is
    * recorded on **every** call, including offline ones"*.
    *
@@ -1072,6 +1092,42 @@ export function runIdentityFor(
   };
 }
 
+/**
+ * `R1` over every bank line that has no `bank_ref` and a bound narration, in
+ * `obs_id` order so the call records are deterministic. Each call passes the
+ * adjudicator's schema, allowlist and substring-grounding checks; a call no
+ * provider answers contributes no candidates, which costs an anchor and never
+ * creates one. Every line offered is a key of the result.
+ */
+async function narrationUtrs(
+  provider: LlmProvider,
+  runId: RunId,
+  sorted: readonly Observation[],
+  narrations: ReadonlyMap<string, string>,
+  calls: LlmCall[],
+): Promise<Map<string, readonly string[]>> {
+  const out = new Map<string, readonly string[]>();
+  for (const o of sorted) {
+    if (o.kind !== "bank_line" || o.payload.bank_ref !== null) continue;
+    const narration = narrations.get(o.obs_id);
+    if (narration === undefined) continue;
+    const r1 = await adjudicate<R1Output>(provider, {
+      runId,
+      request: {
+        role: "R1",
+        schema: R1OutputSchema,
+        systemPromptId: R1_SYSTEM_PROMPT_ID,
+        input: { role: "R1", obs_id: o.obs_id, narration },
+        idAllowlist: [],
+      },
+      grounding: (value) => groundR1(value, narration),
+    });
+    calls.push(...r1.calls);
+    out.set(o.obs_id, r1.value?.utr_candidates ?? []);
+  }
+  return out;
+}
+
 async function runAssayComposed(
   input: AgentInput,
   options: AssayComposeOptions,
@@ -1126,8 +1182,24 @@ async function runAssayComposed(
     config_hash: configHash,
   } = runIdentityFor(sorted, config);
 
-  // --- S1, and the S1 -> S2 seam ------------------------------------------
-  const anchors = anchor(sorted);
+  // --- R1, S1, and the S1 -> S2 seam -------------------------------------
+  // Every model call the run makes, in the order made (M65): R1's here, R3's
+  // from the probe loop below.
+  const llmCalls: LlmCall[] = [];
+  const utrsByBankLine =
+    options.narrations === undefined
+      ? new Map<string, readonly string[]>()
+      : await narrationUtrs(provider, runId, sorted, options.narrations, llmCalls);
+  const anchors = anchor(sorted, utrsByBankLine);
+  // Metric 18's attribution: a decision carried quarantined text when its own
+  // observation is a bank line whose narration R1 read, or a settlement S1
+  // anchored to one.
+  const carriedText = new Set<string>(utrsByBankLine.keys());
+  for (const link of anchors.links) {
+    if (link.anchor === "AN2" && utrsByBankLine.has(link.target_obs_id)) {
+      carriedText.add(link.source_obs_id);
+    }
+  }
   const seam = buildSeam({ observations: sorted, anchors });
   const bankSide = readBankSide(anchors.links, byObsId);
 
@@ -1169,10 +1241,10 @@ async function runAssayComposed(
   // spent 2 x P_max; that was dormant only because no probe was ever dispatched.
   const probeStateByComponent = new Map<ComponentId, ProbeLoopState>();
   // What the loop produces, kept rather than discarded (M65, PREREGISTRATION.md
-  // §10 V42): every R3 call's DATA_MODEL.md §19 record, in the order made, and
-  // one PROBE event per DISPATCHED probe -- a decline produces a call record
-  // and no event, so an arm that dispatches nothing puts nothing on the chain.
-  const llmCalls: LlmCall[] = [];
+  // §10 V42): every R3 call's DATA_MODEL.md §19 record, appended to `llmCalls`
+  // in the order made, and one PROBE event per DISPATCHED probe -- a decline
+  // produces a call record and no event, so an arm that dispatches nothing puts
+  // nothing on the chain.
   const probeEvents: { readonly ts: UnixSeconds; readonly draft: ProbeEventDraft }[] = [];
   const outcomes = new Map<ObservationId, TargetOutcome>();
   for (const [index, target] of seam.targets.entries()) {
@@ -1612,11 +1684,8 @@ async function runAssayComposed(
       abstentions.push({
         source_entity_id: record.suspense_key,
         value_paise: valueOf(record.obs),
-        // Metric 18 is REPORTED by the party that read the text. This agent
-        // reads none: the quarantine is unreachable from apps/cli at all
-        // (DATA_MODEL.md §10), so the attribution is a fact about the code
-        // rather than a default.
-        carried_untrusted_text: false,
+        // Metric 18 is REPORTED by the party that read the text: R1, above.
+        carried_untrusted_text: carriedText.has(record.obs.obs_id),
       });
     }
     if (record.state === "EXCEPTION" && record.exception_class !== null) {
@@ -1625,7 +1694,7 @@ async function runAssayComposed(
         exception_class: record.exception_class,
         value_paise: valueOf(record.obs),
         posts_suspense: record.suspense_key !== null,
-        carried_untrusted_text: false,
+        carried_untrusted_text: carriedText.has(record.obs.obs_id),
       });
     }
   }

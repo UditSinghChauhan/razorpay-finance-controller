@@ -53,6 +53,7 @@ export {
 } from "./fs/io.js";
 export { sha256Text } from "./fs/digest.js";
 export { decodeJsonl, encodeJsonl, RecordRejectedError, type Decoder } from "./artifacts/jsonl.js";
+export { loadNarrations } from "./artifacts/narrations.js";
 export { loadObservations } from "./artifacts/observations.js";
 export {
   datasetGroundTruth, loadGroundTruth, readGroundTruthRecord,

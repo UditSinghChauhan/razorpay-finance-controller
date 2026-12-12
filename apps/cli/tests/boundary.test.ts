@@ -209,13 +209,20 @@ describe("2 — no S0 transform", () => {
     }
   });
 
-  it("never touches the quarantined text store", () => {
+  it("never touches the quarantined text store but through R1's one door", () => {
     // Step 3, "split structural fields from free text". The CLI writes
-    // untrusted_text.jsonl as opaque records produced by packages/generator; it
-    // never imports the separately-bannable module or reads a text field.
+    // untrusted_text.jsonl as opaque records produced by packages/generator and
+    // splits nothing. ARCHITECTURE.md §5 sends a bank narration to R1, so one
+    // module decodes S0's quarantine for it, as artifacts/observations.ts
+    // decodes S0's observations, and one module hands the text to R1. Nothing
+    // else imports the store or names a text field.
+    const R1_DOOR = new Set(["artifacts/narrations.ts", "agents/assay.ts"]);
     for (const { rel, text } of sources) {
-      expect(specifiers(text), rel).not.toContain("@assay/domain/untrusted-text");
-      expect(code(text), rel).not.toMatch(/\b(narration|order_receipt|memo_text)\b/);
+      if (rel !== "artifacts/narrations.ts") {
+        expect(specifiers(text), rel).not.toContain("@assay/domain/untrusted-text");
+      }
+      expect(code(text), rel).not.toMatch(/\b(order_receipt|memo_text)\b/);
+      if (!R1_DOOR.has(rel)) expect(code(text), rel).not.toMatch(/\bnarration\b/);
     }
   });
 

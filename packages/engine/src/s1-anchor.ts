@@ -132,7 +132,10 @@ function sortedIds(ids: Iterable<ObservationId>): ObservationId[] {
  * collection reaches a result. `DATA_MODEL.md §16` requires exactly that of
  * anything whose identifiers enter the hashed event body.
  */
-export function anchor(observations: readonly Observation[]): AnchorResult {
+export function anchor(
+  observations: readonly Observation[],
+  narrationUtrs: ReadonlyMap<string, readonly string[]> = new Map(),
+): AnchorResult {
   const links: AnchorLink[] = [];
   const rejections: AnchorRejection[] = [];
 
@@ -194,22 +197,37 @@ export function anchor(observations: readonly Observation[]): AnchorResult {
   const keyOf = (utr: string, amount: number): string =>
     `${normalizeUtr(utr)}\u0000${String(amount)}`;
 
-  const bankByKey = new Map<string, Obs<"bank_line">[]>();
-  for (const b of bankLines) {
-    const ref = b.payload.bank_ref;
-    if (ref === null) continue;
-    const key = keyOf(ref, b.payload.amount);
-    const bucket = bankByKey.get(key);
-    if (bucket === undefined) bankByKey.set(key, [b]);
-    else bucket.push(b);
-  }
-
   const settlementByKey = new Map<string, Obs<"settlement">[]>();
   for (const s of settlements) {
     const key = keyOf(s.payload.utr, s.payload.amount);
     const bucket = settlementByKey.get(key);
     if (bucket === undefined) settlementByKey.set(key, [s]);
     else bucket.push(s);
+  }
+
+  // `ARCHITECTURE.md §5`/`§6` R1: a line with no `bank_ref` keys on the UTR
+  // candidates `R1` read from its narration, and only where exactly one
+  // candidate meets a settlement on the SAME key. A wrong or hostile parse can
+  // therefore miss an anchor, never create one the structured fields would not
+  // support.
+  const bankKeyOf = (b: Obs<"bank_line">): string | null => {
+    const ref = b.payload.bank_ref;
+    if (ref !== null) return keyOf(ref, b.payload.amount);
+    const [only, ...rest] = new Set(
+      (narrationUtrs.get(b.obs_id) ?? [])
+        .map((utr) => keyOf(utr, b.payload.amount))
+        .filter((key) => settlementByKey.has(key)),
+    );
+    return only !== undefined && rest.length === 0 ? only : null;
+  };
+
+  const bankByKey = new Map<string, Obs<"bank_line">[]>();
+  for (const b of bankLines) {
+    const key = bankKeyOf(b);
+    if (key === null) continue;
+    const bucket = bankByKey.get(key);
+    if (bucket === undefined) bankByKey.set(key, [b]);
+    else bucket.push(b);
   }
 
   for (const [key, bucket] of settlementByKey) {
