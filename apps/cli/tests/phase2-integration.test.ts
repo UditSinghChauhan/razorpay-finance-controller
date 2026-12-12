@@ -220,9 +220,12 @@ describe("S0 composes into S1 and the S1/S2 seam", () => {
         .replace(/\/\*[\s\S]*?\*\//g, "")
         .replace(/^\s*\/\/.*$/gm, "");
       const rel = file.slice(SRC.length + 1);
-      // No re-derivation of the seam, and no second route into the quarantine.
+      // No re-derivation of the seam, and no second route into the quarantine:
+      // the one route is R1's loader (boundary.test.ts states why).
       expect(body, rel).not.toMatch(/anchoredNet|AN1_ALREADY_TIED_OUT|AN2_MATCHED/);
-      expect(body, rel).not.toMatch(/@assay\/domain\/untrusted-text/);
+      if (rel !== join("artifacts", "narrations.ts")) {
+        expect(body, rel).not.toMatch(/@assay\/domain\/untrusted-text/);
+      }
     }
   });
 });

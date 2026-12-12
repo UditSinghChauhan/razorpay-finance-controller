@@ -3,6 +3,7 @@ import { verifyChain } from "@assay/ledger";
 
 import { requireFlag, stringFlag } from "../args.js";
 import { runAssayComposedFull, runIdentityFor, type AssayRunResult } from "../agents/assay.js";
+import { loadNarrations } from "../artifacts/narrations.js";
 import { loadObservations } from "../artifacts/observations.js";
 import { encodeJsonl } from "../artifacts/jsonl.js";
 import { CliError, EXIT, UsageError } from "../errors.js";
@@ -117,8 +118,13 @@ export async function executeDataset(context: CommandContext): Promise<ExecutedD
     strict_replay: mode === "replay" ? context.config.strictReplay : PRODUCT_RUN_CONFIG.strict_replay,
   };
 
-  const observations = loadObservations(observationsPath(dataset));
-  const result = await runAssayComposedFull({ observations, config }, { agentId: "ASSAY" });
+  const path = observationsPath(dataset);
+  const observations = loadObservations(path);
+  const narrations = loadNarrations(path);
+  const result = await runAssayComposedFull(
+    { observations, config },
+    { agentId: "ASSAY", ...(narrations === null ? {} : { narrations }) },
+  );
   return { dataset, observations, config, result };
 }
 

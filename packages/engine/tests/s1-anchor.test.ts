@@ -119,6 +119,51 @@ describe("AN2 — settlement -> bank line", () => {
   });
 });
 
+describe("AN2 on R1's narration candidates — a null bank_ref", () => {
+  const S = settlement(1, { utr: "UTR1", amount: 500 });
+  const B = bankLine(2, { bankRef: null, amount: 500 });
+  const via = (...utrs: string[]) => new Map([[obsId(2), utrs]]);
+
+  it("anchors when exactly one candidate meets a settlement on the full key", () => {
+    // Candidates that meet no settlement are filtered out, not counted.
+    const r = anchor([S, B], via("SETTLEMENT2026", "utr-1"));
+    expect(r.links).toEqual([
+      { anchor: "AN2", source_obs_id: obsId(1), target_obs_id: obsId(2) },
+    ]);
+  });
+
+  it("refuses on amount inequality, as the structured path does", () => {
+    const r = anchor([S, bankLine(2, { bankRef: null, amount: 501 })], via("UTR1"));
+    expect(r.links).toEqual([]);
+  });
+
+  it("refuses when two candidates each meet a different settlement", () => {
+    // Guessing between two real UTRs would be a wrong allocation half the
+    // time, so the line stays unanchored and goes to the search space.
+    const other = settlement(3, { utr: "UTR3", amount: 500 });
+    const r = anchor([S, other, B], via("UTR1", "UTR3"));
+    expect(r.links).toEqual([]);
+    expect(r.rejections).toEqual([]);
+  });
+
+  it("never overrides a structured bank_ref", () => {
+    const r = anchor([S, bankLine(2, { bankRef: "UTR9", amount: 500 })], via("UTR1"));
+    expect(r.links).toEqual([]);
+  });
+
+  it("joins the I2 checks: a narrated credit duplicating a structured one is E09", () => {
+    const narrated = bankLine(2, { bankRef: null, amount: 500, valueDate: 2 });
+    const structured = bankLine(4, { bankRef: "UTR1", amount: 500, valueDate: 1 });
+    const r = anchor([S, narrated, structured], via("UTR1"));
+    expect(r.links).toEqual([
+      { anchor: "AN2", source_obs_id: obsId(1), target_obs_id: obsId(4) },
+    ]);
+    expect(r.rejections).toEqual([
+      { anchor: "AN2", exception: "E09_DUPLICATE_BANK_CREDIT", obs_ids: [obsId(2)] },
+    ]);
+  });
+});
+
 describe("I2 collisions produce an exception, never a silent overwrite", () => {
   it("E14_UTR_COLLISION — two settlements on one key, and NO link survives", () => {
     const r = anchor([
