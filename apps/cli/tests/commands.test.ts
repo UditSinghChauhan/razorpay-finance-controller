@@ -23,11 +23,11 @@ import { reconReportRows, recorder } from "./fixtures.js";
  * `DECISION_BRIEF.md §C` T0-11 — `generate · oracle · run · bench · close ·
  * verify · seal · report`.
  *
- * Every command is registered. Two (`close`, `report`) report the dependency
- * that blocks them rather than working around it, and this suite asserts
- * **which** dependency each names — a command that failed for a reason nobody
- * recorded would be indistinguishable from one that is merely broken. `run`
- * left that list when it was wired to the composed pipeline the API and the
+ * Every command is registered. One (`report`) reports the dependency that
+ * blocks it rather than working around it, and this suite asserts **which**
+ * dependency it names — a command that failed for a reason nobody recorded
+ * would be indistinguishable from one that is merely broken. `run` and `close`
+ * left that list when they were wired to the composed pipeline the API and the
  * sweep already drive.
  *
  * **No benchmark data is produced anywhere in this file.** `PREREGISTRATION.md
@@ -115,10 +115,9 @@ describe("the top-level surface", () => {
 
 describe("blocked commands name their owner and their citation", () => {
   // `bench` left this list at spec 1.4.32 (register row `DATA_MODEL.md §22.2`
-  // M51, implementation item (2)), and `run` left it when it was wired to the
-  // composed pipeline. Two commands remain blocked.
+  // M51, implementation item (2)); `run` and `close` left it when they were
+  // wired to the composed pipeline. One command remains blocked.
   const expected = [
-    { argv: ["close", "--run", "runs/x"], owner: "packages/ledger", cite: "RECONCILIATION_SPEC.md §10.1" },
     { argv: ["report"], owner: "packages/eval (src/report/)", cite: "DECISION_BRIEF.md §C T0-13" },
   ] as const;
 
@@ -178,6 +177,26 @@ describe("assay run", () => {
     const result = await run(["run", "--dataset", DEMO, "--llm=anthropic"]);
     expect(result.code).toBe(EXIT.USAGE);
     expect(result.sink.files.size).toBe(0);
+  });
+});
+
+describe("assay close", () => {
+  const demo = (id: string): string => join(import.meta.dirname, `../../../demo/${id}`);
+
+  it("closes demo-close, every gate passing and nothing unresolved", async () => {
+    const result = await run(["close", "--dataset", demo("demo-close")]);
+    expect(result.code, result.err).toBe(EXIT.OK);
+    expect(result.out).toContain("period_status       CLOSED");
+    expect(result.out).not.toMatch(/ FAIL$/m);
+    expect(result.sink.files.size).toBe(0);
+  });
+
+  it("leaves demo-500 OPEN and says it is the unresolved value, not a gate", async () => {
+    const result = await run(["close", "--dataset", demo("demo-500")]);
+    expect(result.code, result.err).toBe(EXIT.OK);
+    expect(result.out).toContain("period_status       OPEN");
+    expect(result.out).toContain("above the threshold");
+    expect(result.out).not.toMatch(/ FAIL$/m);
   });
 });
 
