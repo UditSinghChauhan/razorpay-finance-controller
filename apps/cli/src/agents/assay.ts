@@ -5,6 +5,7 @@ import {
   type Observation,
   type ObservationId,
   type ObservationKind,
+  type Sha256,
   type UnixSeconds,
 } from "@assay/domain";
 import {
@@ -50,7 +51,7 @@ import type {
   RunConfig,
   ScoredLlmMode,
 } from "@assay/eval";
-import type { R3CertificateSummary } from "@assay/llm";
+import type { LlmCall, R3CertificateSummary } from "@assay/llm";
 import {
   attemptClose,
   computeGenesisHash,
@@ -58,6 +59,7 @@ import {
   hashCanonical,
   journalFor,
   openWriteState,
+  postProbeEvent,
   postValidatedDecision,
   projectByDecisionState,
   projectChain,
@@ -81,6 +83,7 @@ import {
   type LedgerProjection,
   type LedgerStore,
   type LedgerWriteState,
+  type LlmCallId,
   type ObservationState,
   type PostedDecisionRecord,
   type ProbeId,
@@ -89,12 +92,14 @@ import {
   type UnresolvedItemRecord,
 } from "@assay/ledger";
 import type { Paise } from "@assay/money";
+import type { ProbeLoopState } from "@assay/probe";
 
 import { valueOf } from "../values.js";
 
 import { resolveConfig } from "../config.js";
 import { AgentUnavailableError } from "../errors.js";
-import { runProbeLoop } from "../probe/run.js";
+import { runProbeLoop, type ProbeEventDraft } from "../probe/run.js";
+import type { ProbeExecutor } from "../probe/surface.js";
 import { buildProvider } from "../providers.js";
 
 /**
@@ -174,7 +179,11 @@ import { buildProvider } from "../providers.js";
  *   the surface is absent. `R3` is still consulted, so the loop, the budget and
  *   the attribution are one code path for `ASSAY` and `A3-NOLLM`; it can only
  *   decline, so no `ValidatedProbeCall` is constructed and the dispatch is
- *   unreachable. Its path is left empty rather than invented.
+ *   unreachable. Its path is left empty rather than invented. **From Work
+ *   Order 3c, `ASSAY-PROBE` is the one arm that probes, and it still receives
+ *   no path:** the composition root binds a probe executor (M63) that answers
+ *   only a `ValidatedProbeCall`, and passes it on `AssayComposeOptions` — see
+ *   `probeExecutor` there and `PREREGISTRATION.md §10` V41.
  * - **A build identity.** `DATA_MODEL.md §16` binds genesis to
  *   `(dataset_hash, engine_commit, config_hash)`. Two of the three are functions
  *   of `AgentInput`; the third is not carried on it, so `SPEC_VERSION` — the
@@ -270,6 +279,26 @@ const ACTOR_A1_NOVALIDATE: EventActor = Object.freeze({
   ...ACTOR,
   component: "engine.s5_validate.a1_novalidate",
 });
+
+/**
+ * A `PROBE` event's actor: its proposer (`THREAT_MODEL.md §T7`, *"every probe
+ * logged with its proposer"*), read off the `§19` record of the call whose
+ * answer was accepted. `§16`'s actor block exists so a reviewer can answer *"was
+ * a model involved, and which one?"* without prose; under `--llm=offline` the
+ * answer it records is `offline` / `rules-v1` — `PREREGISTRATION.md §7`'s frozen
+ * deterministic policy, not a language model.
+ */
+function probeActorFor(draft: ProbeEventDraft): EventActor {
+  return Object.freeze({
+    type: "llm",
+    component: "llm.r3_propose_probe",
+    engine_commit: SPEC_VERSION,
+    llm_provider: draft.proposer.llm_provider,
+    model_id: draft.proposer.model_id,
+    prompt_hash: draft.proposer.prompt_hash as Sha256 | null,
+    llm_call_id: draft.proposer.llm_call_id as LlmCallId | null,
+  });
+}
 
 /** `ASSAY`'s actor, or `A1`'s when `S5`'s invariant evaluation was removed. */
 function actorFor(selection: InvariantSelection | undefined): EventActor {
@@ -816,6 +845,25 @@ export interface AssayComposeOptions {
    * read the base"*.
    */
   readonly tauFloorPaise?: number;
+  /**
+   * `ASSAY-PROBE`: the probe executor the composition root bound to one split's
+   * recon report (Work Order 3c; register row `DATA_MODEL.md §22.2` **M63**).
+   *
+   * `undefined` — every other arm — offers `R3` an empty context, exactly as
+   * before: it can only decline, nothing is dispatched, and the run is the one
+   * the default-arm pin records. Present, it offers `R3` the component's
+   * settlement ids minus those already probed, and `R3`'s proposal is answered
+   * by this executor and nothing else.
+   *
+   * **It lives here rather than on `AgentInput` for M51's reason.** An agent's
+   * inputs are *"observations and configuration, and nothing else"*
+   * (`packages/eval`'s `AgentInput`, `eslint.config.js` `G8`), and this object
+   * is already where a per-execution knob that is not an input goes. What it
+   * hands the agent is not a path or a reader: it answers a `ValidatedProbeCall`,
+   * which only `packages/probe` can mint after `P_max` and pre-call `I6`
+   * (`PREREGISTRATION.md §10` V41 states what that does to `G8`'s spirit).
+   */
+  readonly probeExecutor?: ProbeExecutor;
 }
 
 /**
@@ -948,6 +996,19 @@ export interface RunEvidence {
   readonly close: CloseAttempt;
   /** Layer B — balances re-projected from the event log, never cached. */
   readonly projection: LedgerProjection;
+  /**
+   * `DATA_MODEL.md §19`'s per-call record for every `R3` call the run made,
+   * accepted, rejected or declined, in the order made — `§19`: *"`provider` is
+   * recorded on **every** call, including offline ones"*.
+   *
+   * **Its home, from Work Order 3c B2 (M65).** Before it, `runProbeLoop`
+   * returned the records and this composition dropped them
+   * (`PREREGISTRATION.md §10` V42). The run's evidence is the record's home for
+   * the reason the chain's is: no `assay run` persists a run yet, and the API
+   * reads this value. It is a NEW field; no existing one moved — the default-arm
+   * pin names it as the one permitted addition.
+   */
+  readonly llm_calls: readonly LlmCall[];
 }
 
 /**
@@ -1000,9 +1061,10 @@ async function runAssayComposed(
   const sorted = [...observations].sort((a, b) => compare(a.obs_id, b.obs_id));
   const byObsId = new Map<ObservationId, Observation>(sorted.map((o) => [o.obs_id, o]));
   const entityIds = new Set<string>(sorted.map((o) => entityIdOf(o)));
-  const obsIdByEntityId = new Map<string, ObservationId>(
-    sorted.map((o) => [entityIdOf(o), o.obs_id]),
-  );
+  // SE5's R* runs through DATA_MODEL.md §12's identifier relation (spec 1.4.14,
+  // M28): "the observation whose `payload.entity_id` equals that entity_id" --
+  // a recon_line, the only kind carrying the field (M66).
+  const observationIdForEntityId = identifierRelation(sorted);
   const memberPool = sorted.filter((o): o is Member => isMember(o));
   const memberById = new Map<ObservationId, Member>(memberPool.map((m) => [m.obs_id, m]));
   // §4.2's SE3 population is "every recon_line observation in the dataset", so
@@ -1057,6 +1119,19 @@ async function runAssayComposed(
   }
 
   // --- S4, and §6.2's loop where it is required ---------------------------
+  // `P_max` is "a budget per component" (RECONCILIATION_SPEC.md §6.2; register
+  // row DATA_MODEL.md §22.2 M64). The loop runs once per AMBIGUOUS target, so
+  // the state -- attempts, accumulated reports, probes_attempted -- is the
+  // COMPONENT's and is threaded through every target in it. Before M64 each
+  // target started from a fresh state, and a two-target component could have
+  // spent 2 x P_max; that was dormant only because no probe was ever dispatched.
+  const probeStateByComponent = new Map<ComponentId, ProbeLoopState>();
+  // What the loop produces, kept rather than discarded (M65, PREREGISTRATION.md
+  // §10 V42): every R3 call's DATA_MODEL.md §19 record, in the order made, and
+  // one PROBE event per DISPATCHED probe -- a decline produces a call record
+  // and no event, so an arm that dispatches nothing puts nothing on the chain.
+  const llmCalls: LlmCall[] = [];
+  const probeEvents: { readonly ts: UnixSeconds; readonly draft: ProbeEventDraft }[] = [];
   const outcomes = new Map<ObservationId, TargetOutcome>();
   for (const [index, target] of seam.targets.entries()) {
     const context = seam.contexts[index];
@@ -1071,7 +1146,7 @@ async function runAssayComposed(
       members,
       mode_days: modeDays,
       target_entity_id: targetEntityId(target, byObsId),
-      observationIdForEntityId: (id: string): ObservationId | undefined => obsIdByEntityId.get(id),
+      observationIdForEntityId,
       bank_evidence: bankSide.evidence.get(target.obs_id) ?? null,
       // M51: absent unless a sweep supplied one, so `packages/engine` resolves
       // `PREREGISTRATION.md §7`'s frozen pair and an ordinary run is unchanged.
@@ -1083,19 +1158,35 @@ async function runAssayComposed(
         : { tau_floor_paise: options.tauFloorPaise }),
     } satisfies Omit<SolveInput, "recon_reports" | "probe_attempts">;
 
-    const first = solve({ ...partial, recon_reports: [], probe_attempts: 0 });
     const compId = componentIdFor(component);
+    // The component's evidence so far: what a sibling target's probes already
+    // gathered is this target's evidence too. With no probe spent on the
+    // component it is `[]` and `0` -- the solve this file ran before M64.
+    const prior = probeStateByComponent.get(compId);
+    const first = solve({
+      ...partial,
+      recon_reports: prior?.reports ?? [],
+      probe_attempts: prior?.attempts ?? 0,
+    });
 
     // packages/probe's `decide` owns the gate -- "Probing is gated on AMBIGUOUS
     // alone ... no probe enlarges a bound" -- and re-reaches this same first
     // solve itself. Entering the loop on any other outcome would spend budget on
     // a case §6.2 says it cannot help.
     if (first.outcome !== "AMBIGUOUS") {
+      // A target a sibling's probes settled was resolved by a probe even though
+      // this target spent none: asked only where a probe was spent, so the
+      // ordinary path runs no second solve.
+      const resolvedBySiblingProbe =
+        prior !== undefined &&
+        prior.attempts > 0 &&
+        first.certificate_reason === null &&
+        solve({ ...partial, recon_reports: [], probe_attempts: 0 }).outcome === "AMBIGUOUS";
       outcomes.set(target.obs_id, {
         solve: first,
         probes_spent: 0,
-        probe_ids: [],
-        resolved_by_probe: false,
+        probe_ids: prior?.probes_attempted ?? [],
+        resolved_by_probe: resolvedBySiblingProbe,
         comp_id: compId,
         context,
         generation: generationByTarget.get(target.obs_id) ?? "COMPLETE",
@@ -1109,16 +1200,37 @@ async function runAssayComposed(
       provider,
       solveInput: partial,
       universe: { hasEntityId: (id: string): boolean => entityIds.has(id) },
-      // Empty by necessity, not by policy: see the module header.
-      context: {},
+      // No executor bound: empty by necessity, not by policy (module header),
+      // so R3 can only decline and nothing is dispatched. ASSAY-PROBE (M63):
+      // the component's settlement ids minus those already probed -- a
+      // repeated fetch adds nothing to SE5's union (RECONCILIATION_SPEC.md
+      // §4.2, spec 1.4.17), so offering it again could only burn the budget.
+      context:
+        options.probeExecutor === undefined
+          ? {}
+          : (state: ProbeLoopState) => {
+              const probed = new Set(state.reports.map((r) => r.settlement_id as string));
+              return {
+                settlement_ids: settlementEntityIdsOf(component, byObsId).filter(
+                  (id) => !probed.has(id),
+                ),
+              };
+            },
       certificate: summarize(first, compId, context, memberById),
       reconDateScope: String(periodTo),
-      dispatch: { reconReportPath: "" },
+      ...(options.probeExecutor === undefined ? {} : { executor: options.probeExecutor }),
+      ...(prior === undefined ? {} : { prior }),
     });
+    probeStateByComponent.set(compId, loop.state);
+    llmCalls.push(...loop.calls);
+    const probedAt = byObsId.get(target.obs_id)?.ingested_at ?? periodTo;
+    for (const draft of loop.events) probeEvents.push({ ts: probedAt, draft });
 
     outcomes.set(target.obs_id, {
       solve: loop.solve,
-      probes_spent: loop.state.attempts,
+      // This target's own spend, so the run total below is the sum over
+      // components and a probe is never counted once per sibling target.
+      probes_spent: loop.state.attempts - (prior?.attempts ?? 0),
       probe_ids: loop.state.probes_attempted,
       resolved_by_probe: loop.state.attempts > 0 && loop.stop === null,
       comp_id: compId,
@@ -1139,6 +1251,21 @@ async function runAssayComposed(
   // nothing: `apps/cli`'s own commands own `ARCHITECTURE.md §8`'s database.
   const store: LedgerStore = { commit: (): void => undefined };
   let writeState: LedgerWriteState = openWriteState(createChain(genesis, runId));
+
+  // §6.2's PROBE events, each BEFORE the decision it informed: every probe ran
+  // while S4 was still deciding, and no decision is posted until the solving
+  // is done, so appending them first puts each one ahead of its decision.
+  // `postProbeEvent` is packages/ledger's probe entry point (ARCHITECTURE.md §4
+  // boundary 3's dated addition, M65): it takes only what packages/probe
+  // minted and refuses money, so no balance, gate input or decision moves.
+  for (const { ts, draft } of probeEvents) {
+    writeState = postProbeEvent(
+      writeState,
+      draft.body,
+      { evt_id: idFor("evt_", `probe/${draft.probe_id}`) as EventId, ts, actor: probeActorFor(draft) },
+      store,
+    ).state;
+  }
 
   const posted: Posted[] = [];
   const allocatedEntityIds = new Set<string>();
@@ -1553,6 +1680,7 @@ async function runAssayComposed(
       certificates: Object.freeze(certificates),
       close: attempt,
       projection,
+      llm_calls: Object.freeze(llmCalls),
     },
   };
 }
@@ -1569,6 +1697,52 @@ function targetEntityId(
   if (target.kind !== "settlement") return null;
   const obs = byObsId.get(target.obs_id);
   return obs === undefined || obs.kind !== "settlement" ? null : obs.payload.id;
+}
+
+/**
+ * `DATA_MODEL.md §12`'s identifier relation (spec 1.4.14, register row M28), as
+ * `SolveInput.observationIdForEntityId` — `SE5`'s map from a probe-returned
+ * `constituent_entity_id` to the `ObservationId` a candidate may carry.
+ *
+ * `§12`: *"the corresponding observation is the one whose **`payload.entity_id`**
+ * equals that `entity_id`"*. Only a `recon_line` carries that field, so the
+ * relation runs over `recon_line`s and nothing else, and it is one-to-one on a
+ * conforming dataset (M28: no operator emits a `recon_line` twice).
+ *
+ * **Before register row M66 this was `entityIdOf` over EVERY observation.** A
+ * `pay_…` id is also the business identifier of its `payment` row, and a
+ * `rfnd_…` id of its `refund` row, so the map kept whichever of the two sorted
+ * last by `obs_id` — a content digest. Where that was the `payment` row, `R*`
+ * met no candidate's members and `SE5` scored `0` on both sides of a twin, so a
+ * probe that returned exactly the true member resolved nothing. Unreachable
+ * before `ASSAY-PROBE`: `SE5` reads the relation only for a returned id, and no
+ * arm had dispatched a probe (`PREREGISTRATION.md §10` V44).
+ */
+export function identifierRelation(
+  observations: readonly Observation[],
+): (entityId: string) => ObservationId | undefined {
+  const byEntityId = new Map<string, ObservationId>();
+  for (const o of observations) {
+    if (o.kind === "recon_line") byEntityId.set(o.payload.entity_id, o.obs_id);
+  }
+  return (entityId: string): ObservationId | undefined => byEntityId.get(entityId);
+}
+
+/**
+ * The settlement entity ids among a component's targets, in `S3`'s target order
+ * — `ASSAY-PROBE`'s available-probe context (M63). A bank-line target names no
+ * settlement and contributes none.
+ */
+function settlementEntityIdsOf(
+  component: DecomposedComponent,
+  byObsId: ReadonlyMap<ObservationId, Observation>,
+): string[] {
+  const out: string[] = [];
+  for (const id of component.target_ids) {
+    const obs = byObsId.get(id as ObservationId);
+    if (obs !== undefined && obs.kind === "settlement") out.push(obs.payload.id);
+  }
+  return out;
 }
 
 /**
