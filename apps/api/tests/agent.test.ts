@@ -5,13 +5,13 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import {
-  DEFAULT_REPLAY_CACHE_DIR, REPLAY_MANIFEST, loadReplayCache, loadReplayManifest,
+  AGENT_RECORDING_DIR, REPLAY_MANIFEST, loadReplayCache, loadReplayManifest,
   recordedDatasets, reportDataset, runDataset,
 } from "@assay/cli";
 import { offlineR1, offlineR3, replayProvider, type R3Input } from "@assay/llm";
 
 import { GeminiProvider, type GeminiTransport } from "../src/explain/gemini.js";
-import { AGENT_PROMPTS } from "../src/agent/prompts.js";
+import { AGENT_PROMPTS, AGENT_PROMPTS_SHA256 } from "../src/agent/prompts.js";
 import { RecordingProvider } from "../src/agent/record.js";
 
 /**
@@ -19,7 +19,7 @@ import { RecordingProvider } from "../src/agent/record.js";
  *
  * The first two blocks drive the real `GeminiProvider` and the real prompts
  * through a stand-in for the SDK's `generateContent`, so no test reaches the
- * network. The third checks the recording committed under `fixtures/llm-cache/`
+ * network. The third checks the recording committed under `fixtures/agent-recording/`
  * and runs only once one exists.
  */
 
@@ -169,7 +169,7 @@ describe("a model that follows the data", () => {
   });
 });
 
-const CACHE_DIR = join(ROOT, DEFAULT_REPLAY_CACHE_DIR);
+const CACHE_DIR = join(ROOT, AGENT_RECORDING_DIR);
 const manifest = loadReplayManifest(CACHE_DIR);
 
 describe.skipIf(manifest === null)("the committed recording", () => {
@@ -182,11 +182,16 @@ describe.skipIf(manifest === null)("the committed recording", () => {
       strict: true,
     });
 
-  it("replays every dataset with no key, links nothing wrongly, and is used whole", async () => {
+  it("was recorded on the prompts in this tree", () => {
+    expect(manifest?.prompts_sha256).toBe(AGENT_PROMPTS_SHA256);
+  });
+
+  it("replays every dataset with no key, links what the offline reader links and nothing wrongly, and is used whole", async () => {
     const used = new Set<string>();
     for (const dataset of DATASETS) {
       const report = await reportDataset(dataset, replay());
-      expect(report.wrong ?? 0).toBe(0);
+      expect(report.wrong ?? 0, dataset.name).toBe(0);
+      expect(report.linked, dataset.name).toBe(report.offlineLinked);
       const run = await runDataset(dataset, replay());
       for (const c of run.evidence.llm_calls) if (c.provider === "replay") used.add(c.cache_key);
       expect(run.evidence.chain.root_hash).toBe(report.root);

@@ -38,15 +38,18 @@ import { readdirJson } from "../fs/json-dir.js";
 const ENTRY = /^([0-9a-f]{64})\.json$/;
 
 /**
- * The one file in a cache that is not an entry: which provider and model
- * recorded it. The key hashes both, so a replay that does not know them misses
- * every entry. One cache directory holds one model's responses.
+ * The one file in a recording that is not an entry: which provider and model
+ * recorded it, and a hash of the prompt text they were sent. The key hashes the
+ * provider, the model and the prompt **id**, so a replay that does not know the
+ * first two misses every entry, and only `prompts_sha256` shows that a prompt's
+ * text changed under an unchanged id. One directory holds one model's answers.
  */
 export const REPLAY_MANIFEST = "manifest.json";
 
 export interface ReplayManifest {
   readonly provider: LlmProviderId;
   readonly model_id: string;
+  readonly prompts_sha256: string;
 }
 
 export class ReplayCacheError extends CliError {
@@ -105,7 +108,7 @@ export function loadReplayCache(dir: string): ReplayCache {
   return cache;
 }
 
-/** The manifest under `dir`, or `null` for a cache recorded without one. */
+/** The manifest under `dir`, or `null` when there is none. */
 export function loadReplayManifest(dir: string): ReplayManifest | null {
   const path = join(dir, REPLAY_MANIFEST);
   if (!exists({ path, zone: "AGENT" })) return null;
@@ -115,16 +118,18 @@ export function loadReplayManifest(dir: string): ReplayManifest | null {
   } catch {
     parsed = null;
   }
-  const { provider, model_id } = (parsed ?? {}) as Record<string, unknown>;
+  const { provider, model_id, prompts_sha256 } = (parsed ?? {}) as Record<string, unknown>;
   if (
     !(LLM_PROVIDER_IDS as readonly unknown[]).includes(provider) ||
     typeof model_id !== "string" ||
-    model_id === ""
+    model_id === "" ||
+    typeof prompts_sha256 !== "string" ||
+    !/^[0-9a-f]{64}$/.test(prompts_sha256)
   ) {
     throw new ReplayCacheError(
       `${JSON.stringify(path)} must be {"provider": <one of ${LLM_PROVIDER_IDS.join(", ")}>, ` +
-        `"model_id": <non-empty string>}.`,
+        `"model_id": <non-empty string>, "prompts_sha256": <64 lowercase hex>}.`,
     );
   }
-  return { provider: provider as LlmProviderId, model_id };
+  return { provider: provider as LlmProviderId, model_id, prompts_sha256 };
 }

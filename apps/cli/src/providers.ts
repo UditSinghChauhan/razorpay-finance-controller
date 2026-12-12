@@ -2,7 +2,7 @@ import { offlineProvider, providerDescriptor, replayProvider, type LlmProvider }
 
 import type { CliConfig } from "./config.js";
 import { CliError, EXIT, UnavailableStageError } from "./errors.js";
-import { loadReplayCache, loadReplayManifest } from "./artifacts/replay-cache.js";
+import { loadReplayCache } from "./artifacts/replay-cache.js";
 
 /**
  * The composition root's provider selection.
@@ -80,15 +80,10 @@ export function buildProvider(config: CliConfig, options: ProviderOptions = {}):
   }
 
   if (config.llmProvider === "replay") {
-    const dir = options.replayCacheDir ?? DEFAULT_REPLAY_CACHE_DIR;
-    const cache = loadReplayCache(dir);
-    // A manifest names the provider and model that recorded the cache, and
-    // the key hashes both, so it wins over `--llm-model`.
-    const manifest = loadReplayManifest(dir);
+    const cache = loadReplayCache(options.replayCacheDir ?? DEFAULT_REPLAY_CACHE_DIR);
     return replayProvider({
       cache,
-      ...(manifest === null ? {} : { recordedProvider: manifest.provider }),
-      recordedModelId: manifest?.model_id ?? config.llmModelId,
+      recordedModelId: config.llmModelId,
       strict: config.strictReplay,
     });
   }

@@ -2,7 +2,7 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 
 import {
-  DEFAULT_REPLAY_CACHE_DIR,
+  AGENT_RECORDING_DIR,
   REPLAY_MANIFEST,
   diskSink,
   loadReplayCache,
@@ -14,14 +14,14 @@ import {
 import { ReplayCacheMissError, replayProvider, type LlmProvider } from "@assay/llm";
 
 import { resolveProvider } from "../explain/config.js";
-import { AGENT_PROMPTS } from "./prompts.js";
+import { AGENT_PROMPTS, AGENT_PROMPTS_SHA256 } from "./prompts.js";
 import { DEFAULT_MIN_INTERVAL_MS, RecordingProvider } from "./record.js";
 
 /**
  * `pnpm run agent:record` and `pnpm run agent:report`.
  *
  * `record` runs every dataset `recordedDatasets` lists against the model configured in
- * `.env` and keeps each answer in `fixtures/llm-cache/`; run it again and it
+ * `.env` and keeps each answer in `fixtures/agent-recording/`; run it again and it
  * asks only for what is still missing. `report` needs no key: it replays that
  * cache strictly and prints the same table. Neither prints a credential, a
  * prompt or a model answer; only counts and the model id.
@@ -29,7 +29,7 @@ import { DEFAULT_MIN_INTERVAL_MS, RecordingProvider } from "./record.js";
  */
 
 const ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
-const CACHE_DIR = join(ROOT, DEFAULT_REPLAY_CACHE_DIR);
+const CACHE_DIR = join(ROOT, AGENT_RECORDING_DIR);
 
 const out = (line: string): void => {
   process.stdout.write(`${line}\n`);
@@ -67,11 +67,17 @@ async function record(): Promise<number> {
   }
   const live = resolved.provider;
   const manifest = loadReplayManifest(CACHE_DIR);
-  if (manifest !== null && (manifest.provider !== live.id || manifest.model_id !== live.modelId)) {
+  if (
+    manifest !== null &&
+    (manifest.provider !== live.id ||
+      manifest.model_id !== live.modelId ||
+      manifest.prompts_sha256 !== AGENT_PROMPTS_SHA256)
+  ) {
     out(
-      `${DEFAULT_REPLAY_CACHE_DIR} holds ${manifest.provider} / ${manifest.model_id}, and .env selects ` +
-        `${live.id} / ${live.modelId}. One cache holds one model's answers; set .env to match, ` +
-        `or move the old cache aside first.`,
+      `${AGENT_RECORDING_DIR} holds ${manifest.provider} / ${manifest.model_id}` +
+        (manifest.prompts_sha256 === AGENT_PROMPTS_SHA256 ? "" : " on older prompt text") +
+        `, and this run would use ${live.id} / ${live.modelId}. One recording holds one model's ` +
+        `answers to one set of prompts; move the old recording aside first.`,
     );
     return 2;
   }
@@ -90,7 +96,7 @@ async function record(): Promise<number> {
       if (!named) {
         sink.write(
           join(CACHE_DIR, REPLAY_MANIFEST),
-          `${JSON.stringify({ provider: live.id, model_id: live.modelId }, null, 2)}\n`,
+          `${JSON.stringify({ provider: live.id, model_id: live.modelId, prompts_sha256: AGENT_PROMPTS_SHA256 }, null, 2)}\n`,
         );
         named = true;
       }
@@ -105,7 +111,7 @@ async function record(): Promise<number> {
   await report(recorder);
 
   const missing = recorder.missing();
-  out(`kept ${String(recorder.kept)} new answers; ${String(cache.size)} in ${DEFAULT_REPLAY_CACHE_DIR}`);
+  out(`kept ${String(recorder.kept)} new answers; ${String(cache.size)} in ${AGENT_RECORDING_DIR}`);
   if (missing.length === 0) {
     out("complete: every call has a kept answer. `pnpm run agent:report` replays it with no key.");
     return 0;
@@ -126,10 +132,14 @@ async function main(): Promise<number> {
   if (mode === "report") {
     const manifest = loadReplayManifest(CACHE_DIR);
     if (manifest === null) {
-      out(`no ${REPLAY_MANIFEST} in ${DEFAULT_REPLAY_CACHE_DIR}; run pnpm run agent:record first.`);
+      out(`no ${REPLAY_MANIFEST} in ${AGENT_RECORDING_DIR}; run pnpm run agent:record first.`);
       return 2;
     }
-    out(`replaying ${manifest.provider} / ${manifest.model_id} from ${DEFAULT_REPLAY_CACHE_DIR}, no key used`);
+    if (manifest.prompts_sha256 !== AGENT_PROMPTS_SHA256) {
+      out(`${AGENT_RECORDING_DIR} was recorded on older prompt text; run pnpm run agent:record.`);
+      return 1;
+    }
+    out(`replaying ${manifest.provider} / ${manifest.model_id} from ${AGENT_RECORDING_DIR}, no key used`);
     try {
       await report(
         replayProvider({
@@ -141,7 +151,7 @@ async function main(): Promise<number> {
       );
     } catch (error) {
       if (!(error instanceof ReplayCacheMissError)) throw error;
-      out(`${DEFAULT_REPLAY_CACHE_DIR} is missing an answer this run needs; run pnpm run agent:record.`);
+      out(`${AGENT_RECORDING_DIR} is missing an answer this run needs; run pnpm run agent:record.`);
       return 1;
     }
     return 0;

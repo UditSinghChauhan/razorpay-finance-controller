@@ -19,6 +19,13 @@ import { join } from "./fs/io.js";
  */
 
 export const RECORD_SEED = 7001;
+
+/**
+ * Where the recording lives. Deliberately not `DEFAULT_REPLAY_CACHE_DIR`: that
+ * is the scored benchmark's replay cache, whose absence `DECISION_BRIEF.md §F`
+ * F2/F3 report as a deferred column, and this recording covers no declared seed.
+ */
+export const AGENT_RECORDING_DIR = "fixtures/agent-recording";
 if (DECLARED_SEEDS.includes(RECORD_SEED)) {
   throw new Error(`RECORD_SEED ${String(RECORD_SEED)} is a declared benchmark seed.`);
 }
