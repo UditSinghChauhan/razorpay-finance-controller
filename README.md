@@ -129,7 +129,7 @@ property the sealed benchmark measures, and this section claims nothing about it
 - **Ten packages and three apps**, committed — `money`, `domain`, `ledger`,
   `engine`, `probe`, `oracle`, `generator`, `eval`, `llm`, `controller`, and
   `apps/cli`, `apps/api`, `apps/web`.
-- **4,095 tests across 168 files**, with no type errors; CI runs them on every
+- **4,112 tests across 169 files**, with no type errors; CI runs them on every
   push.
 - **A sealed, signed benchmark** — sealed at spec version 1.4.37 under
   benchmark version 1.0.13, tag `bench-v1.0.13` (the engine is now at spec
