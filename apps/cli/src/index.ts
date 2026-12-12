@@ -163,6 +163,7 @@ export {
   type ProbeRunStop,
 } from "./probe/run.js";
 export { COMMANDS, T0_11_COMMANDS, findCommand, flagsFor, type Command, type CommandContext } from "./commands/index.js";
+export { PRODUCT_RUN_CONFIG } from "./commands/run.js";
 export {
   ALL_AGENTS, TIER0_AGENTS, agentById, isAgentId, readAgentId, selectAgents,
 } from "./agents/index.js";
@@ -180,8 +181,8 @@ export {
  * composition already built, published instead of discarded.
  */
 export {
-  ZERO_SOLVE_OUTCOMES, runAssayComposedFull,
-  type AssayComposeOptions, type AssayRunResult, type ComposedRun,
+  RUN_ENGINE_COMMIT, ZERO_SOLVE_OUTCOMES, runAssayComposedFull, runIdentityFor,
+  type AssayComposeOptions, type AssayRunResult, type ComposedRun, type RunIdentity,
   type DecisionEvidence, type RunEvidence, type SolveOutcomeTally,
 } from "./agents/index.js";
 export { AgentUnavailableError } from "./errors.js";

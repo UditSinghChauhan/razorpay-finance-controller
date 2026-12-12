@@ -85,7 +85,7 @@ describe("a well-formed run", () => {
       // against journal lines. packages/ledger's close-gate.ts is "deliberately
       // absent rather than stubbed", so the command reports the gap instead of
       // computing a second reading of §10.1's item partition.
-      expect(result.out.join("\n")).toContain("G3 Suspense identity  NOT CHECKED");
+      expect(result.out.join("\n")).toContain("G3 Suspense         NOT CHECKED here");
     });
   });
 
@@ -118,9 +118,25 @@ describe("tamper evidence", () => {
   });
 });
 
-describe("the SQLite route is reported, not substituted", () => {
-  it("without --events, verify names ARCHITECTURE.md §8 as the blocker", async () => {
+describe("the event log defaults to the run directory's own", () => {
+  it("without --events, verify reads <run>/ledger_events.jsonl", async () => {
+    const dir = runDir(2);
+    const out = recorder();
+    const err = recorder();
+    const code = await dispatch({
+      argv: ["verify", "--run", dir],
+      env: {},
+      out: out.write,
+      err: err.write,
+      sink: memorySink(),
+    });
+    expect(code, err.lines.join("\n")).toBe(EXIT.OK);
+    expect(out.lines.join("\n")).toContain("G4 hash chain       PASS");
+  });
+
+  it("with no event log at all, verify names ARCHITECTURE.md §8 as the blocker", async () => {
     const dir = runDir(1);
+    rmSync(join(dir, "ledger_events.jsonl"));
     const out = recorder();
     const err = recorder();
     const code = await dispatch({

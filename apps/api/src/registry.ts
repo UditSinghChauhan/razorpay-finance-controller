@@ -1,4 +1,5 @@
 import {
+  PRODUCT_RUN_CONFIG,
   loadObservations,
   runAssayComposedFull,
   type AssayRunResult,
@@ -64,21 +65,12 @@ export interface StoredRun {
  * scores nothing, so `offline` is not merely the default here — it is the only
  * mode the type admits.
  */
-const OFFLINE = Object.freeze({
-  llm_mode: "offline",
-  strict_replay: false,
-  // `RunConfig` requires one of three splits and a demo fixture belongs to none.
-  // `train` is the split `EVALUATION_SPEC.md §2` never scores, so it is the only
-  // value that cannot be mistaken for a scored unit. Nothing reads it.
-  split: "train",
-  seed: 0,
-} as const);
+const OFFLINE = PRODUCT_RUN_CONFIG;
 
-// Spelled structurally rather than annotated `RunConfig`: `packages/eval` owns
-// that type and it is the MEASUREMENT layer. This package scores nothing, so it
-// declares no dependency on the scorer — the literal above satisfies
-// `runAssayComposedFull`'s parameter by shape, and the compiler checks it at the
-// call below exactly as an annotation would.
+// The config is `@assay/cli`'s, not spelled here, so `assay run --dataset
+// demo/<id>` and `POST /runs` execute under one value and report the same
+// run id and ledger root. It is a structural literal rather than an annotated
+// `RunConfig`, so this package still declares no dependency on the scorer.
 
 /** How a run is executed. Injectable so a test can supply a fixture root. */
 export interface RegistryOptions {

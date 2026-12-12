@@ -3,8 +3,9 @@ import { sha256Field } from "@assay/domain";
 
 import { requireFlag, stringFlag } from "../args.js";
 import { CliError, EXIT, UnavailableStageError } from "../errors.js";
-import { join, readText } from "../fs/io.js";
+import { exists, join, readText } from "../fs/io.js";
 import { loadLedgerEvents } from "../artifacts/ledger-events.js";
+import { LEDGER_EVENTS_FILE, ROOT_HASH_FILE, RUN_MANIFEST_FILE } from "./run.js";
 import type { Command, CommandContext } from "./types.js";
 
 /**
@@ -17,20 +18,19 @@ import type { Command, CommandContext } from "./types.js";
  * > *"`/ledger/verify` exists so a reviewer can check tamper-evidence live
  * > rather than be told about it."* — `§9`
  *
- * **Two of the three checks are implemented and the third is not.**
+ * **Two of the three checks run from the files alone.**
  *
  * ```
  *   G4  hash chain recomputes from genesis and matches the stored root hash
- *         -> packages/ledger's verifyChain. IMPLEMENTED.
+ *         -> packages/ledger's verifyChain.
  *   G2  trial balance, recomputed from the event log
- *         -> packages/ledger's projectLedger. IMPLEMENTED.
+ *         -> packages/ledger's projectLedger.
  *   G3  the Suspense identity, gross per item
- *         -> RECONCILIATION_SPEC.md §10.1. It reads Decision and Exception
- *            records against journal lines, and DECISION_BRIEF.md §L.2 puts
- *            close-gate.ts in packages/ledger Layer B, which that package's own
- *            header calls "deliberately absent rather than stubbed". NOT
- *            implemented here: computing it in apps/cli would relocate a gate
- *            the specification has already assigned.
+ *         -> RECONCILIATION_SPEC.md §10.1, packages/ledger's close-gate.ts. It
+ *            reads the run's observations and terminal states against journal
+ *            lines, and a run directory holds only the event log, so it is not
+ *            checked here. `assay run` and `GET /runs/:id/ledger/verify` check
+ *            it, with the observations in hand.
  * ```
  *
  * **The run directory is read as files, not as `ARCHITECTURE.md §8`'s SQLite.**
@@ -38,12 +38,10 @@ import type { Command, CommandContext } from "./types.js";
  * `better-sqlite3`, which is not a workspace dependency. `packages/ledger`'s
  * `sealStoredEvent` is documented for an event *"read back from storage, a
  * file, or an API response"*, so a `.jsonl` export verifies exactly as a
- * database row would; `--events` names it. Without one, the command reports the
- * persistence layer as the blocker rather than inventing a reader.
+ * database row would. `--events` names it; without the flag the command reads
+ * `<run>/ledger_events.jsonl`, which `assay run --out` writes, and reports the
+ * persistence layer as the blocker only when that file is absent.
  */
-
-const RUN_MANIFEST = "manifest.json";
-const ROOT_HASH_FILE = "ledger_root_hash.txt";
 
 /** Raised when a check fails. `verify` answers a question; a `no` is an exit code. */
 export class VerificationFailed extends CliError {
@@ -97,21 +95,22 @@ function readGenesisInputs(text: string, path: string): RunManifestGenesis {
 
 async function run(context: CommandContext): Promise<void> {
   const runDir = requireFlag(context.args, "run");
-  const eventsFlag = stringFlag(context.args, "events");
+  const eventsPath = stringFlag(context.args, "events") ?? join(runDir, LEDGER_EVENTS_FILE);
 
-  if (eventsFlag === null) {
+  if (!exists({ path: eventsPath, zone: "AGENT" })) {
     throw new UnavailableStageError(
       "verify",
       "the persistence layer",
       "ARCHITECTURE.md §8",
-      `§8 stores a run's Layer A events in runs/<run_id>/assay.sqlite via better-sqlite3, ` +
-        `which is not a workspace dependency, so there is no reader for it. Point --events at ` +
+      `No event log at ${eventsPath}. §8 stores a run's Layer A events in ` +
+        `runs/<run_id>/assay.sqlite via better-sqlite3, which is not a workspace dependency, ` +
+        `so there is no reader for it. Write one with assay run --out, or point --events at ` +
         `a JSON-lines export of the event log; packages/ledger's sealStoredEvent admits an ` +
         `event "read back from storage, a file, or an API response".`,
     );
   }
 
-  const manifestPath = join(runDir, RUN_MANIFEST);
+  const manifestPath = join(runDir, RUN_MANIFEST_FILE);
   const genesisInputs = readGenesisInputs(
     readText({ path: manifestPath, zone: "AGENT" }),
     manifestPath,
@@ -122,7 +121,7 @@ async function run(context: CommandContext): Promise<void> {
     config_hash: sha256Field.parse(genesisInputs.config_hash),
   });
 
-  const events = loadLedgerEvents(eventsFlag);
+  const events = loadLedgerEvents(eventsPath);
 
   // The stored root hash is a separate artifact precisely so that G4 compares
   // two independently written records: "hash chain recomputes from genesis and
@@ -142,8 +141,8 @@ async function run(context: CommandContext): Promise<void> {
   context.out(`G4 hash chain       ${chain.ok ? "PASS" : "FAIL"}`);
   context.out(`G2 trial balance    ${projection.trialBalanceOk ? "PASS" : "FAIL"}`);
   context.out(
-    `G3 Suspense identity  NOT CHECKED — packages/ledger close-gate.ts is absent ` +
-      `(DECISION_BRIEF.md §L.2; RECONCILIATION_SPEC.md §10.1)`,
+    `G3 Suspense         NOT CHECKED here — it needs the run's observations; ` +
+      `assay run checks it (RECONCILIATION_SPEC.md §10.1)`,
   );
   for (const failure of chain.failures) {
     context.out(`  ${failure.check} at seq ${String(failure.seq)}: ${failure.detail}`);
@@ -163,7 +162,10 @@ export const verifyCommand: Command = {
   summary: "Recompute the hash chain from genesis and re-project balances (G4, G2).",
   flags: {
     run: { kind: "string", describe: "The runs/<run_id> directory to verify." },
-    events: { kind: "string", describe: "JSON-lines export of the Layer A event log." },
+    events: {
+      kind: "string",
+      describe: "JSON-lines export of the Layer A event log. Default: <run>/ledger_events.jsonl.",
+    },
   },
   run,
 };
