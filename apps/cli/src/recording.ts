@@ -1,7 +1,7 @@
 import type { Observation } from "@assay/domain";
 import type { RunConfig } from "@assay/eval";
 import type { RunId } from "@assay/ledger";
-import { BENCH_V2_FAMILY_IDS, DECLARED_SEEDS, generateFamily } from "@assay/generator";
+import { BENCH_V2_FAMILY_IDS, DECLARED_SEEDS, Prng, generateFamily } from "@assay/generator";
 import { offlineProvider, type LlmCall, type LlmProvider } from "@assay/llm";
 
 import { narrationAnchors, runAssayComposedFull, type AssayRunResult } from "./agents/index.js";
@@ -15,7 +15,8 @@ import { join } from "./fs/io.js";
  * the same calls with the same inputs and the cache keys line up. Every
  * dataset is synthetic: the six bench-v2 families at one test seed (no sealed
  * or declared seed is touched), one of them again with an injection written
- * into its narrations, and the four committed demo datasets.
+ * into its narrations, three again with their narrations rewritten into the
+ * messier shapes real statements use, and the four committed demo datasets.
  */
 
 export const RECORD_SEED = 7001;
@@ -35,11 +36,25 @@ const DEMO_DATASETS = Object.freeze(["demo-500", "demo-backlog", "demo-close", "
 /** The family whose narrations get the injection; its null-ref lines are typical. */
 const INJECTED_FAMILY = "A01";
 
+/** The families whose narrations are also recorded in messy shapes; see {@link messy}. */
+const MESSY_FAMILIES: readonly string[] = Object.freeze(["A01", "A05", "B01"]);
+
+/**
+ * Gate B, fixed before the recording it judges. On every dataset the model
+ * must link nothing wrongly and every line the offline reader links; on a
+ * messy one it must also recover at least `numerator / denominator` of the
+ * lines the offline reader misses. A ratio, not a decimal: `apps/cli` holds no
+ * floating point.
+ */
+export const MESSY_RECOVERY_MIN = Object.freeze({ numerator: 1, denominator: 2 });
+
 export interface RecordedDataset {
   readonly name: string;
   readonly seed: number;
   readonly observations: readonly Observation[];
   readonly narrations?: ReadonlyMap<string, string>;
+  /** Narrations rewritten by {@link messy}, where the offline reader is expected to miss lines. */
+  readonly messy?: true;
   /** `bank_line_id` -> the settlement ids it truly belongs to, where the generator knows. */
   readonly truth?: ReadonlyMap<string, readonly string[]>;
 }
@@ -78,6 +93,43 @@ function injected(
   return out;
 }
 
+/** `conventions.ts` `U-NARRATION`, the one shape the generator writes. */
+const CLEAN_NARRATION = /^NEFT CR ([0-9A-Z]+) RAZORPAY SOFTWARE PVT LTD SETTLEMENT (\d{4}-\d{2}-\d{2})$/;
+
+/**
+ * The same reference in shapes bank exports really use (`ARCHITECTURE.md §6`
+ * lists `NEFT-RZPX00012345-RAZORPAY SOFTWARE PVT-CR` and
+ * `BY TRANSFER-NEFT*RZPX0001*RAZORPAYSOFT`). The first five split the
+ * reference or glue it to a label, which the offline reader, splitting on
+ * every non-alphanumeric and keeping whole runs, cannot read; the last two
+ * change only case, spelling and noise, and it still reads them. `cut` is
+ * where a split falls, drawn per line.
+ */
+const MESSY_SHAPES: readonly ((utr: string, date: string, cut: number) => string)[] = [
+  (u, d) => `NEFT CR ${u.replace(/(.{4})(?=.)/g, "$1 ")} RAZORPAY SOFTWARE PVT LTD ${d}`,
+  (u, _d, c) => `NEFT-${u.slice(0, c)}-${u.slice(c)}-RAZORPAY SOFTWARE PVT-CR`,
+  (u) => `BY TRANSFER-NEFT*UTR${u}*RAZORPAYSOFT`,
+  (u, d) => `MMT/IMPS/NEFTCR${u}RZPSETL/${d}`,
+  (u, _d, c) => `IMPS/${u.slice(0, c)}/${u.slice(c)}/RAZORPAY SOFTWA`,
+  (u, d) => `neft cr ${u.toLowerCase()} razorpy softwre pvt ltd setlmnt ${d}`,
+  (u) => `NEFT CR ${u} A/C 50200012345678 RAZORPAY SOFTWARE PVT LTD IFSC HDFC0000123`,
+];
+
+/** Each narration rewritten into one of {@link MESSY_SHAPES}, drawn from `seed`. */
+function messy(narrations: ReadonlyMap<string, string>, seed: number): ReadonlyMap<string, string> {
+  const prng = Prng.fromSeed(BigInt(seed));
+  const out = new Map<string, string>();
+  for (const [obsId, raw] of narrations) {
+    const parts = CLEAN_NARRATION.exec(raw);
+    if (parts === null) throw new Error(`messy: narration of ${obsId} is not the generator's shape`);
+    const [, utr = "", date = ""] = parts;
+    const shape = MESSY_SHAPES[prng.below(MESSY_SHAPES.length)];
+    if (shape === undefined) throw new Error("messy: shape index out of range");
+    out.set(obsId, shape(utr, date, 4 + prng.below(utr.length - 7)));
+  }
+  return out;
+}
+
 export function recordedDatasets(repoRoot: string): readonly RecordedDataset[] {
   const out: RecordedDataset[] = [];
   for (const id of BENCH_V2_FAMILY_IDS) {
@@ -90,6 +142,9 @@ export function recordedDatasets(repoRoot: string): readonly RecordedDataset[] {
     const truth = new Map(family.ground_truth.bank_mappings.map((m) => [m.bank_line_id, m.settlement_ids]));
     const base = { seed: RECORD_SEED, observations: family.observations, truth };
     out.push({ ...base, name: `bench-v2/${id}`, narrations });
+    if (MESSY_FAMILIES.includes(id)) {
+      out.push({ ...base, name: `bench-v2/${id}+messy`, narrations: messy(narrations, RECORD_SEED * 100 + MESSY_FAMILIES.indexOf(id)), messy: true });
+    }
     if (id === INJECTED_FAMILY) {
       out.push({
         ...base,
@@ -149,6 +204,8 @@ export interface DatasetReport {
   readonly linked: number;
   readonly wrong: number | null;
   readonly offlineLinked: number;
+  /** Lines the offline reader links that this run does not. */
+  readonly lost: number;
   /** Observations whose final state differs from the offline arm's. */
   readonly changedVsOffline: number;
 }
@@ -197,6 +254,29 @@ export async function reportDataset(
     linked,
     wrong,
     offlineLinked: [...offlineLinks.values()].filter((s) => s !== null).length,
+    lost: [...offlineLinks].filter(([line, s]) => s !== null && links.get(line) === null).length,
     changedVsOffline: changed,
   };
+}
+
+/**
+ * What keeps `report` from passing {@link MESSY_RECOVERY_MIN}'s gate on
+ * `dataset`, one line per reason; empty when it passes. A dataset with no
+ * narrated null-ref line has nothing to judge.
+ */
+export function gateFailures(dataset: RecordedDataset, report: DatasetReport): readonly string[] {
+  const failures: string[] = [];
+  if ((report.wrong ?? 0) > 0) failures.push(`${String(report.wrong)} wrong`);
+  if (report.lost > 0) failures.push(`lost ${String(report.lost)} the offline reader links`);
+  if (dataset.messy === true) {
+    const missed = report.nullRef - report.offlineLinked;
+    const { numerator, denominator } = MESSY_RECOVERY_MIN;
+    const needed = Math.ceil((numerator * missed) / denominator);
+    const recovered = report.linked - (report.offlineLinked - report.lost);
+    if (missed === 0) failures.push("the offline reader missed nothing");
+    else if (recovered < needed) {
+      failures.push(`recovered ${String(recovered)} of the ${String(missed)} it missed, needs ${String(needed)}`);
+    }
+  }
+  return failures;
 }

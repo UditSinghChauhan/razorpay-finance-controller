@@ -141,7 +141,7 @@ export {
 } from "./bench/sweep.js";
 export { loadLedgerEvents } from "./artifacts/ledger-events.js";
 export {
-  AGENT_RECORDING_DIR, RECORD_SEED, recordedDatasets, reportDataset, runDataset,
+  AGENT_RECORDING_DIR, MESSY_RECOVERY_MIN, RECORD_SEED, gateFailures, recordedDatasets, reportDataset, runDataset,
   type CallTally, type DatasetReport, type RecordedDataset,
 } from "./recording.js";
 export {

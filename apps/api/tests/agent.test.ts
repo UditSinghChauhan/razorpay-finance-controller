@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import {
-  AGENT_RECORDING_DIR, REPLAY_MANIFEST, loadReplayCache, loadReplayManifest,
+  AGENT_RECORDING_DIR, REPLAY_MANIFEST, gateFailures, loadReplayCache, loadReplayManifest,
   recordedDatasets, reportDataset, runDataset,
 } from "@assay/cli";
 import { offlineR1, offlineR3, replayProvider, type R3Input } from "@assay/llm";
@@ -60,6 +60,26 @@ const hostile =
     }
     return { probe: "fetch_settlement_recon", settlement_id: "setl_not_in_case", date: "2026-01-01" };
   };
+
+/**
+ * A model that reads split and glued references: every span that starts and
+ * ends on a letter or digit and holds a UTR's sixteen of them. Over-producing
+ * is safe by design, so this is the reader the messy datasets call for.
+ */
+const spans: Answer = (user) => {
+  if (!user.startsWith(R1_PREFIX)) return faithful(user);
+  const narration = JSON.parse(user.slice(R1_PREFIX.length)) as string;
+  const found = new Set<string>();
+  for (let i = 0; i < narration.length; i += 1) {
+    for (let j = i + 1; j <= narration.length; j += 1) {
+      const span = narration.slice(i, j);
+      if (/^[A-Za-z0-9](.*[A-Za-z0-9])?$/.test(span) && span.replace(/[^A-Za-z0-9]/g, "").length === 16) {
+        found.add(span);
+      }
+    }
+  }
+  return { utr_candidates: [...found], counterparty_hint: null, reference_hints: [] };
+};
 
 function gemini(answer: Answer, sent: string[] = []): GeminiProvider {
   const client: GeminiTransport = {
@@ -169,6 +189,41 @@ describe("a model that follows the data", () => {
   });
 });
 
+describe("Gate B on messy narrations", () => {
+  const messy = DATASETS.filter((d) => d.messy === true);
+
+  it("the offline reader misses most messy lines and still reads the controls", async () => {
+    expect(messy.length).toBeGreaterThan(0);
+    for (const d of messy) {
+      const report = await reportDataset(d, recorder(faithful));
+      expect(report.offlineLinked, d.name).toBeGreaterThan(0);
+      expect(report.offlineLinked, d.name).toBeLessThan(report.nullRef / 2);
+    }
+  });
+
+  it("passes a model that reads split references, with nothing wrong", async () => {
+    for (const d of messy) {
+      const report = await reportDataset(d, recorder(spans));
+      expect(gateFailures(d, report), d.name).toEqual([]);
+      expect(report).toMatchObject({ linked: report.nullRef, wrong: 0, lost: 0 });
+    }
+  });
+
+  it("fails a model that reads no better than the offline reader", async () => {
+    for (const d of messy) {
+      const report = await reportDataset(d, recorder(faithful));
+      expect(gateFailures(d, report).join(), d.name).toMatch(/^recovered 0 of/);
+    }
+  });
+
+  it("a hostile model links no messy line wrongly", async () => {
+    const d = messy[0];
+    if (d === undefined) throw new Error("no messy dataset");
+    const report = await reportDataset(d, recorder(hostile("unused")));
+    expect(report.wrong).toBe(0);
+  });
+});
+
 const CACHE_DIR = join(ROOT, AGENT_RECORDING_DIR);
 const manifest = loadReplayManifest(CACHE_DIR);
 
@@ -186,12 +241,11 @@ describe.skipIf(manifest === null)("the committed recording", () => {
     expect(manifest?.prompts_sha256).toBe(AGENT_PROMPTS_SHA256);
   });
 
-  it("replays every dataset with no key, links what the offline reader links and nothing wrongly, and is used whole", async () => {
+  it("replays every dataset with no key, passes Gate B on each, and is used whole", async () => {
     const used = new Set<string>();
     for (const dataset of DATASETS) {
       const report = await reportDataset(dataset, replay());
-      expect(report.wrong ?? 0, dataset.name).toBe(0);
-      expect(report.linked, dataset.name).toBe(report.offlineLinked);
+      expect(gateFailures(dataset, report), dataset.name).toEqual([]);
       const run = await runDataset(dataset, replay());
       for (const c of run.evidence.llm_calls) if (c.provider === "replay") used.add(c.cache_key);
       expect(run.evidence.chain.root_hash).toBe(report.root);

@@ -5,6 +5,8 @@ import {
   AGENT_RECORDING_DIR,
   REPLAY_MANIFEST,
   diskSink,
+  MESSY_RECOVERY_MIN,
+  gateFailures,
   loadReplayCache,
   loadReplayManifest,
   recordedDatasets,
@@ -35,7 +37,7 @@ const out = (line: string): void => {
   process.stdout.write(`${line}\n`);
 };
 
-function row(r: DatasetReport): string {
+function row(r: DatasetReport, failures: readonly string[]): string {
   const calls = (t: DatasetReport["r1"]): string =>
     t.calls === 0 ? "-" : `${String(t.accepted)}/${String(t.calls)}`;
   const links =
@@ -48,15 +50,24 @@ function row(r: DatasetReport): string {
     `R1 ${calls(r.r1)}`.padEnd(10),
     `R3 ${calls(r.r3)}`.padEnd(8),
     `linked ${links}`.padEnd(38),
-    `changed vs offline ${String(r.changedVsOffline)}`,
+    `changed vs offline ${String(r.changedVsOffline)}`.padEnd(22),
+    failures.length === 0 ? "pass" : `FAIL: ${failures.join("; ")}`,
   ].join(" ");
 }
 
-async function report(provider: LlmProvider): Promise<void> {
+/** Prints one row per dataset and returns how many fail Gate B. */
+async function report(provider: LlmProvider): Promise<number> {
   out("R1, R3: calls the model answered / calls made. linked: bank lines with no reference put with a settlement.");
+  out(`Gate B: no wrong link, none the offline reader links lost, and on +messy at least ${String(MESSY_RECOVERY_MIN.numerator)}/${String(MESSY_RECOVERY_MIN.denominator)} of the lines it misses recovered.`);
+  let failed = 0;
   for (const dataset of recordedDatasets(ROOT)) {
-    out(row(await reportDataset(dataset, provider)));
+    const r = await reportDataset(dataset, provider);
+    const failures = gateFailures(dataset, r);
+    if (failures.length > 0) failed += 1;
+    out(row(r, failures));
   }
+  out(failed === 0 ? "Gate B: pass" : `Gate B: FAIL on ${String(failed)} datasets`);
+  return failed;
 }
 
 async function record(): Promise<number> {
@@ -141,7 +152,7 @@ async function main(): Promise<number> {
     }
     out(`replaying ${manifest.provider} / ${manifest.model_id} from ${AGENT_RECORDING_DIR}, no key used`);
     try {
-      await report(
+      const failed = await report(
         replayProvider({
           cache: loadReplayCache(CACHE_DIR),
           recordedProvider: manifest.provider,
@@ -149,12 +160,12 @@ async function main(): Promise<number> {
           strict: true,
         }),
       );
+      return failed === 0 ? 0 : 1;
     } catch (error) {
       if (!(error instanceof ReplayCacheMissError)) throw error;
       out(`${AGENT_RECORDING_DIR} is missing an answer this run needs; run pnpm run agent:record.`);
       return 1;
     }
-    return 0;
   }
   out("usage: assay-api agent record|report");
   return 2;

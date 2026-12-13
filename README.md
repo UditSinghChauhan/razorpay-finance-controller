@@ -675,16 +675,21 @@ ambiguous case. Neither decides anything: `R1`'s candidates must appear verbatim
 in the narration and anchor only on a unique exact (UTR, amount) match, and
 `R3`'s probe must name an id the case offers. The answers are recorded once and
 committed under `fixtures/agent-recording/` (its `manifest.json` names the model
-and hashes the prompts), so CI and everyone else replay them with no key. CI
-fails if the recording links fewer lines than the offline reader, links any
-line wrongly, or was made on other prompt text.
+and hashes the prompts), so CI and everyone else replay them with no key.
+
+Gate B, fixed before the recording: on every dataset the model links no line
+wrongly and loses none the offline reader links, and on the `+messy` datasets,
+where references are split or glued to labels as real statements write them,
+it recovers at least half of the lines the offline reader misses. CI fails on
+any of those, or on a recording made on other prompt text.
 
     pnpm run agent:record   # live: asks only for answers not yet kept; prints counts only
     pnpm run agent:report   # no key: strict replay of the committed answers, same table
 
 The datasets are synthetic (`apps/cli/src/recording.ts`): the six bench-v2
 families at test seed 7001, one of them with a prompt injection written into
-its narrations, and the four demos.
+its narrations, three of them with their narrations rewritten into messy
+shapes from a fixed seed, and the four demos.
 
 Consumer AI subscriptions (Claude Pro, ChatGPT Go, Google AI Pro and equivalents)
 are **not** API credentials and are never used as such. The only supported live
