@@ -1,0 +1,10 @@
+{
+  "utr_candidates": [
+    "46513346712O1DEQ"
+  ],
+  "counterparty_hint": "RAZORPAY SOFTWARE PVT LTD",
+  "reference_hints": [
+    "50200012345678",
+    "HDFC0000123"
+  ]
+}

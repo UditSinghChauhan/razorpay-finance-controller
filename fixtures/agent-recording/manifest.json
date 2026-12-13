@@ -1,0 +1,5 @@
+{
+  "provider": "gemini",
+  "model_id": "gemini-3.1-flash-lite",
+  "prompts_sha256": "0027011d1e77216aa81407bbe89a99843d95388eb79d03cfa09e1f68ef507d60"
+}

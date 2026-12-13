@@ -1,0 +1,9 @@
+{
+  "utr_candidates": [
+    "7240783160GSTSOW"
+  ],
+  "counterparty_hint": "RAZORPAYSOFT",
+  "reference_hints": [
+    "NEFT"
+  ]
+}
