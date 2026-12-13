@@ -327,20 +327,20 @@ export interface ApiState<T> {
  * anything else, so an unknown id here is refused rather than resolved.
  */
 export function useCreateRun(): {
-  create: (dataset: string) => Promise<RunSummary>;
+  create: (dataset: string, llmProvider?: RunMode) => Promise<RunSummary>;
   state: ApiState<RunSummary>;
 } {
   const [state, setState] = useState<ApiState<RunSummary>>({
     data: null, loading: false, error: null,
   });
 
-  const create = useCallback(async (dataset: string) => {
+  const create = useCallback(async (dataset: string, llmProvider: RunMode = "offline") => {
     setState({ data: null, loading: true, error: null });
     try {
       const res = await fetch("/api/runs", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ dataset, llm_provider: "offline" }),
+        body: JSON.stringify({ dataset, llm_provider: llmProvider }),
       });
       if (!res.ok) {
         const body = await res.text().catch(() => "");
@@ -458,6 +458,52 @@ export function useCloseReport(runId: string | null): ApiState<CloseReport> {
     setState({ data: null, loading: true, error: null });
     fetch(`/api/runs/${runId}/close`)
       .then((r) => { if (!r.ok) throw new Error(`${String(r.status)}`); return r.json() as Promise<CloseReport>; })
+      .then((d) => { if (!cancelled) setState({ data: d, loading: false, error: null }); })
+      .catch((e: unknown) => { if (!cancelled) setState({ data: null, loading: false, error: String(e) }); });
+    return () => { cancelled = true; };
+  }, [runId]);
+
+  return state;
+}
+
+/**
+ * `offline` consults no model; `replay` serves the committed model recording
+ * with no network and no key. The server refuses anything else.
+ */
+export type RunMode = "offline" | "replay";
+
+/** One evidence-seeking step of GET /api/runs/:id/investigation. */
+export interface InvestigationStep {
+  seq: number;
+  evt_id: string;
+  kind: string;
+  ts: number;
+  actor: EventActor;
+  call: { role: string; provider: string; model_id: string; outcome: string; cache_hit: boolean } | null;
+  /** The untrusted bank narration the model read. Render as text, never as markup. */
+  narration: string | null;
+  subjects: { obs_id: string; entity_id: string | null; decision_id: string | null; state: string | null }[];
+}
+
+export interface Investigation {
+  run_id: string;
+  llm_provider: string;
+  model_calls: { asked: number; accepted: number; fallback: number };
+  steps: InvestigationStep[];
+}
+
+/** GET /api/runs/:id/investigation */
+export function useInvestigation(runId: string | null): ApiState<Investigation> {
+  const [state, setState] = useState<ApiState<Investigation>>({
+    data: null, loading: false, error: null,
+  });
+
+  useEffect(() => {
+    if (!runId) return;
+    let cancelled = false;
+    setState({ data: null, loading: true, error: null });
+    fetch(`/api/runs/${runId}/investigation`)
+      .then((r) => { if (!r.ok) throw new Error(`${String(r.status)}`); return r.json() as Promise<Investigation>; })
       .then((d) => { if (!cancelled) setState({ data: d, loading: false, error: null }); })
       .catch((e: unknown) => { if (!cancelled) setState({ data: null, loading: false, error: String(e) }); });
     return () => { cancelled = true; };

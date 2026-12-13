@@ -1,15 +1,18 @@
 import {
+  PRODUCT_REPLAY_CONFIG,
   PRODUCT_RUN_CONFIG,
   loadNarrations,
   loadObservations,
+  recordingReplay,
   runAssayComposedFull,
   type AssayRunResult,
   type DecisionEvidence,
 } from "@assay/cli";
+import type { LlmProvider } from "@assay/llm";
 import type { Observation } from "@assay/domain";
 import type { LedgerEvent } from "@assay/ledger";
 
-import { observationsPathFor, type DemoDatasetId } from "./datasets.js";
+import { REPO_ROOT, observationsPathFor, type DemoDatasetId } from "./datasets.js";
 
 /**
  * The in-process run store — a `Map`, deliberately.
@@ -41,7 +44,7 @@ export interface StoredRun {
   readonly run_id: string;
   readonly dataset: DemoDatasetId;
   readonly agent_id: string;
-  readonly llm_provider: (typeof OFFLINE)["llm_mode"];
+  readonly llm_provider: RunMode;
   readonly observation_count: number;
   /** Exactly what `runAssayComposedFull` returned. Never edited, never rebuilt. */
   readonly result: AssayRunResult;
@@ -56,6 +59,8 @@ export interface StoredRun {
    * observations they name — a lookup, not a re-run.
    */
   readonly observationsById: ReadonlyMap<string, Observation>;
+  /** The untrusted narrations the run was given, by bank line `obs_id`; empty when none. */
+  readonly narrations: ReadonlyMap<string, string>;
 }
 
 /**
@@ -73,17 +78,32 @@ const OFFLINE = PRODUCT_RUN_CONFIG;
 // run id and ledger root. It is a structural literal rather than an annotated
 // `RunConfig`, so this package still declares no dependency on the scorer.
 
-/** How a run is executed. Injectable so a test can supply a fixture root. */
+/**
+ * `offline` consults no model. `replay` serves the committed model recording
+ * with no network and no key (`recordingReplay`), so the demo can show the
+ * agent loop and still cannot fail on a network.
+ */
+export const RUN_MODES = Object.freeze(["offline", "replay"] as const);
+export type RunMode = (typeof RUN_MODES)[number];
+
+/** Thrown by {@link RunRegistry.create} when `replay` is asked and no recording is committed. */
+export class RecordingUnavailableError extends Error {}
+
+/** How a run is executed. Injectable so a test can supply a fixture root or a stand-in model. */
 export interface RegistryOptions {
   readonly datasetRoot?: string | undefined;
+  /** The provider `replay` runs use; defaults to the committed recording, `null` for none. */
+  readonly replay?: LlmProvider | null;
 }
 
 export class RunRegistry {
   readonly #runs = new Map<string, StoredRun>();
   readonly #datasetRoot: string | undefined;
+  #replay: LlmProvider | null | undefined;
 
   constructor(options: RegistryOptions = {}) {
     this.#datasetRoot = options.datasetRoot;
+    this.#replay = options.replay;
   }
 
   /**
@@ -96,28 +116,43 @@ export class RunRegistry {
    * reconciliation logic of any kind, which is what `ARCHITECTURE.md §3`'s
    * *"thin HTTP over engine + ledger"* means.
    */
-  async create(dataset: DemoDatasetId): Promise<StoredRun> {
+  async create(dataset: DemoDatasetId, mode: RunMode = "offline"): Promise<StoredRun> {
+    const provider = mode === "replay" ? this.#replayProvider() : undefined;
     const path = observationsPathFor(dataset, this.#datasetRoot);
     const observations = loadObservations(path);
     const narrations = loadNarrations(path);
     const result = await runAssayComposedFull(
-      { observations, config: OFFLINE },
-      { agentId: "ASSAY", ...(narrations === null ? {} : { narrations }) },
+      { observations, config: mode === "replay" ? PRODUCT_REPLAY_CONFIG : OFFLINE },
+      {
+        agentId: "ASSAY",
+        ...(narrations === null ? {} : { narrations }),
+        ...(provider === undefined ? {} : { provider }),
+      },
     );
 
     const stored: StoredRun = {
       run_id: result.evidence.chain.run_id,
       dataset,
       agent_id: result.run.agent_id,
-      llm_provider: OFFLINE.llm_mode,
+      llm_provider: mode,
       observation_count: observations.length,
       result,
       decisionsById: new Map(result.evidence.decisions.map((d) => [d.decision_id as string, d])),
       eventsById: new Map(result.evidence.chain.events.map((e) => [e.evt_id as string, e])),
       observationsById: new Map(observations.map((o) => [o.obs_id as string, o])),
+      narrations: narrations ?? new Map(),
     };
     this.#runs.set(stored.run_id, stored);
     return stored;
+  }
+
+  /** Loaded on first use, so an offline-only process never reads the recording. */
+  #replayProvider(): LlmProvider {
+    if (this.#replay === undefined) this.#replay = recordingReplay(REPO_ROOT);
+    if (this.#replay === null) {
+      throw new RecordingUnavailableError("no model recording is committed under fixtures/agent-recording");
+    }
+    return this.#replay;
   }
 
   get(runId: string): StoredRun | undefined {

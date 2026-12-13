@@ -1,3 +1,5 @@
+import type { RunMode } from "../hooks/useAssayApi.js";
+
 /**
  * The demo periods the Command Center can start, as **presentation metadata**.
  *
@@ -41,6 +43,8 @@ export interface DemoScenario {
   readonly evidence: string;
   /** What the period holds. Never a claim about the controller's outcome. */
   readonly description: string;
+  /** How the run is started; absent is `offline`. `replay` serves the committed model recording. */
+  readonly llmProvider?: RunMode;
 }
 
 export const DEMO_SCENARIOS: readonly DemoScenario[] = Object.freeze([
@@ -75,6 +79,16 @@ export const DEMO_SCENARIOS: readonly DemoScenario[] = Object.freeze([
     description:
       "Twenty-four unattributed bank credits, so the residual is spread across many more " +
       "items than the ambiguity alone.",
+  }),
+  Object.freeze({
+    id: "demo-narrations",
+    label: "Messy statement",
+    evidence: "Eight bank credits with no reference, UTR only in the narration",
+    description:
+      "Eight bank credits whose reference sits in free-text narrations written the ways real " +
+      "statements write them: spaced, split, glued to other words. Run with the recorded model " +
+      "reading them, replayed with no network or key.",
+    llmProvider: "replay",
   }),
 ]);
 

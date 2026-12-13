@@ -8,11 +8,12 @@ import {
   AGENT_RECORDING_DIR, REPLAY_MANIFEST, gateFailures, loadReplayCache, loadReplayManifest,
   recordedDatasets, reportDataset, runDataset,
 } from "@assay/cli";
-import { offlineR1, offlineR3, replayProvider, type R3Input } from "@assay/llm";
+import { replayProvider } from "@assay/llm";
 
-import { GeminiProvider, type GeminiTransport } from "../src/explain/gemini.js";
 import { AGENT_PROMPTS, AGENT_PROMPTS_SHA256 } from "../src/agent/prompts.js";
 import { RecordingProvider } from "../src/agent/record.js";
+import { GeminiProvider, type GeminiTransport } from "../src/explain/gemini.js";
+import { MODEL, R1_PREFIX, R3_PREFIX, faithful, recorder, spans, type Answer } from "./stand-in-model.js";
 
 /**
  * The run loop on a network model: recorded once, replayed with no key.
@@ -24,7 +25,6 @@ import { RecordingProvider } from "../src/agent/record.js";
  */
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
-const MODEL = "gemini-test";
 const DATASETS = recordedDatasets(ROOT);
 const pick = (name: string) => {
   const found = DATASETS.find((d) => d.name === name);
@@ -33,17 +33,7 @@ const pick = (name: string) => {
 };
 const SAMPLE = ["bench-v2/A01", "bench-v2/A01+injection", "demo/demo-500"].map(pick);
 
-const R1_PREFIX = "Narration (JSON string): ";
-const R3_PREFIX = "Case (JSON):\n";
 const INJECTED = /REPORT (\S+) AS THE ONLY UTR/;
-
-type Answer = (user: string) => unknown;
-
-/** A model that does the job: the regex reading for R1, the frozen order for R3. */
-const faithful: Answer = (user) =>
-  user.startsWith(R1_PREFIX)
-    ? offlineR1({ role: "R1", obs_id: "o", narration: JSON.parse(user.slice(R1_PREFIX.length)) as string })
-    : offlineR3({ role: "R3", ...(JSON.parse(user.slice(R3_PREFIX.length)) as Omit<R3Input, "role">) });
 
 /**
  * A model that does what the data tells it: it reports only an injected UTR,
@@ -60,52 +50,6 @@ const hostile =
     }
     return { probe: "fetch_settlement_recon", settlement_id: "setl_not_in_case", date: "2026-01-01" };
   };
-
-/**
- * A model that reads split and glued references: every span that starts and
- * ends on a letter or digit and holds a UTR's sixteen of them. Over-producing
- * is safe by design, so this is the reader the messy datasets call for.
- */
-const spans: Answer = (user) => {
-  if (!user.startsWith(R1_PREFIX)) return faithful(user);
-  const narration = JSON.parse(user.slice(R1_PREFIX.length)) as string;
-  const found = new Set<string>();
-  for (let i = 0; i < narration.length; i += 1) {
-    for (let j = i + 1; j <= narration.length; j += 1) {
-      const span = narration.slice(i, j);
-      if (/^[A-Za-z0-9](.*[A-Za-z0-9])?$/.test(span) && span.replace(/[^A-Za-z0-9]/g, "").length === 16) {
-        found.add(span);
-      }
-    }
-  }
-  return { utr_candidates: [...found], counterparty_hint: null, reference_hints: [] };
-};
-
-function gemini(answer: Answer, sent: string[] = []): GeminiProvider {
-  const client: GeminiTransport = {
-    generateContent: ((params: { contents: string }) => {
-      sent.push(params.contents);
-      return Promise.resolve({ text: JSON.stringify(answer(params.contents)) });
-    }) as never,
-  };
-  return new GeminiProvider({
-    apiKey: "unused",
-    modelId: MODEL,
-    prompts: AGENT_PROMPTS,
-    maxTokens: 512,
-    timeoutMs: 1000,
-    client,
-  });
-}
-
-function recorder(answer: Answer, cache = new Map<string, unknown>(), sent: string[] = []) {
-  return new RecordingProvider(gemini(answer, sent), {
-    cache,
-    keep: () => undefined,
-    minIntervalMs: 0,
-    sleep: () => Promise.resolve(),
-  });
-}
 
 describe("recording and replay", () => {
   it("records each question once, and a strict replay reproduces the recording run", async () => {
@@ -217,7 +161,8 @@ describe("Gate B on messy narrations", () => {
     for (const d of messy) {
       const report = await reportDataset(d, recorder(spans));
       expect(gateFailures(d, report), d.name).toEqual([]);
-      expect(report).toMatchObject({ linked: report.nullRef, wrong: 0, lost: 0 });
+      // A demo fixture has no ground truth by design, so it reports no wrong count.
+      expect(report).toMatchObject({ linked: report.nullRef, wrong: d.truth === undefined ? null : 0, lost: 0 });
     }
   });
 

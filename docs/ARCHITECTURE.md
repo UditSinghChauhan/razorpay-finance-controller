@@ -1029,8 +1029,15 @@ Internal HTTP, `apps/api`, consumed only by `apps/web`. Local bind only.
 | `GET` | `/runs/:id/exceptions` | Exception + abstention queue, **ranked by rupee value**, filterable by class. |
 | `GET` | `/runs/:id/decisions/:decision_id` | Full drill-down: evidence, constraints, certificate, hash-chain segment. |
 | `GET` | `/runs/:id/ledger/verify` | Recomputes the hash chain from genesis, re-projects balances, re-checks the Suspense identity. Returns pass/fail per check. |
+| `GET` | `/runs/:id/investigation` | *Dated addition, 2026-12-13.* The agent's evidence-seeking steps in chain order: each `ANCHOR` (a narration a model read, M67) and `PROBE`, with the `§19` call it cites and the decisions it touched. A read of the sealed chain. |
 | `GET` | `/runs/:id/abstention-telemetry` | Abstention rate by value against the **frozen DEV baseline** of `PREREGISTRATION.md §7`, source attribution, spike flag (`THREAT_MODEL.md §T9`). The word *"rolling"* stood here through spec 1.4.31 and is retired by register row `DATA_MODEL.md §22.2` **M53**: it named a window this benchmark has no axis for. |
 | `GET` | `/bench/:version` | Static benchmark report JSON. |
+
+*Dated addition, 2026-12-13:* `POST /runs` also takes `llm_provider: "replay"`,
+which serves the committed model recording (`fixtures/agent-recording/`) with no
+network and no key, non-strictly: an answer the recording lacks falls back to the
+offline reader. It keeps `PROJECT_SPEC.md §10`'s "cannot fail on a network" and
+scores nothing. A live provider is never called from a run.
 
 `/ledger/verify` exists so a reviewer can check tamper-evidence live rather than
 be told about it. `POST /runs/:id/close` returns the individual gate results

@@ -2,10 +2,12 @@ import type { Observation } from "@assay/domain";
 import type { RunConfig } from "@assay/eval";
 import type { RunId } from "@assay/ledger";
 import { BENCH_V2_FAMILY_IDS, DECLARED_SEEDS, Prng, generateFamily } from "@assay/generator";
-import { offlineProvider, type LlmCall, type LlmProvider } from "@assay/llm";
+import { offlineProvider, replayProvider, type LlmCall, type LlmProvider } from "@assay/llm";
 
 import { narrationAnchors, runAssayComposedFull, type AssayRunResult } from "./agents/index.js";
+import { loadNarrations } from "./artifacts/narrations.js";
 import { loadObservations } from "./artifacts/observations.js";
+import { loadReplayCache, loadReplayManifest } from "./artifacts/replay-cache.js";
 import { join } from "./fs/io.js";
 
 /**
@@ -27,11 +29,29 @@ export const RECORD_SEED = 7001;
  * F2/F3 report as a deferred column, and this recording covers no declared seed.
  */
 export const AGENT_RECORDING_DIR = "fixtures/agent-recording";
+
+/**
+ * The committed recording as a keyless replay for the product surface, or
+ * `null` when none is committed. Not strict: an answer the recording lacks
+ * falls back to the offline reader, so a demo never fails on a missing key.
+ * Gate B replays strictly ({@link runDataset}); this is for showing, not judging.
+ */
+export function recordingReplay(repoRoot: string): LlmProvider | null {
+  const dir = join(repoRoot, AGENT_RECORDING_DIR);
+  const manifest = loadReplayManifest(dir);
+  if (manifest === null) return null;
+  return replayProvider({
+    cache: loadReplayCache(dir),
+    recordedProvider: manifest.provider,
+    recordedModelId: manifest.model_id,
+    strict: false,
+  });
+}
 if (DECLARED_SEEDS.includes(RECORD_SEED)) {
   throw new Error(`RECORD_SEED ${String(RECORD_SEED)} is a declared benchmark seed.`);
 }
 
-const DEMO_DATASETS = Object.freeze(["demo-500", "demo-backlog", "demo-close", "demo-multi"]);
+const DEMO_DATASETS = Object.freeze(["demo-500", "demo-backlog", "demo-close", "demo-multi", "demo-narrations"]);
 
 /** The family whose narrations get the injection; its null-ref lines are typical. */
 const INJECTED_FAMILY = "A01";
@@ -53,7 +73,10 @@ export interface RecordedDataset {
   readonly seed: number;
   readonly observations: readonly Observation[];
   readonly narrations?: ReadonlyMap<string, string>;
-  /** Narrations rewritten by {@link messy}, where the offline reader is expected to miss lines. */
+  /**
+   * Narrations the offline reader is expected to miss: rewritten by {@link messy},
+   * or hand-written that way, as `demo/demo-narrations` is.
+   */
   readonly messy?: true;
   /** `bank_line_id` -> the settlement ids it truly belongs to, where the generator knows. */
   readonly truth?: ReadonlyMap<string, readonly string[]>;
@@ -154,10 +177,14 @@ export function recordedDatasets(repoRoot: string): readonly RecordedDataset[] {
     }
   }
   for (const name of DEMO_DATASETS) {
+    const path = join(repoRoot, "demo", name, "observations.jsonl");
+    const narrations = loadNarrations(path);
     out.push({
       name: `demo/${name}`,
       seed: 0,
-      observations: loadObservations(join(repoRoot, "demo", name, "observations.jsonl")),
+      observations: loadObservations(path),
+      // The one demo with narrations was hand-built to beat the offline reader.
+      ...(narrations === null ? {} : { narrations, messy: true as const }),
     });
   }
   return out;
