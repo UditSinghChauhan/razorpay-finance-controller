@@ -399,12 +399,12 @@ export const ENGINE_MODEL_USE =
 
 /**
  * {@link ENGINE_MODEL_USE} for the run's actual `llm_provider`. A `replay` run
- * (dated addition, 2026-12-13) reads narrations through the committed model
- * recording, so the offline sentence would be false for it.
+ * (dated addition, 2026-12-13) consults the committed model recording, so the
+ * offline sentence would be false for it.
  */
 export function engineModelUse(llmProvider: string): string {
   return llmProvider === "replay"
-    ? "Model: recorded answers replayed, no network or key. It reads narrations; the engine still makes every decision."
+    ? "Model: recorded answers replayed, no network or key. The engine still makes every decision."
     : ENGINE_MODEL_USE;
 }
 

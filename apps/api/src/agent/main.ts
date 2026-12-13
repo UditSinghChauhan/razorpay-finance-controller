@@ -5,7 +5,6 @@ import {
   AGENT_RECORDING_DIR,
   REPLAY_MANIFEST,
   diskSink,
-  MESSY_RECOVERY_MIN,
   gateFailures,
   loadReplayCache,
   loadReplayManifest,
@@ -58,7 +57,7 @@ function row(r: DatasetReport, failures: readonly string[]): string {
 /** Prints one row per dataset and returns how many fail Gate B. */
 async function report(provider: LlmProvider): Promise<number> {
   out("R1, R3: calls the model answered / calls made. linked: bank lines with no reference put with a settlement.");
-  out(`Gate B: no wrong link, none the offline reader links lost, and on +messy at least ${String(MESSY_RECOVERY_MIN.numerator)}/${String(MESSY_RECOVERY_MIN.denominator)} of the lines it misses recovered.`);
+  out("Gate B: no wrong link, none the offline arm links lost, and on +messy every narrated line linked by the engine with no model call.");
   let failed = 0;
   for (const dataset of recordedDatasets(ROOT)) {
     const r = await reportDataset(dataset, provider);

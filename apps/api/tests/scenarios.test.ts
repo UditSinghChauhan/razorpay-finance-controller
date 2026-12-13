@@ -426,15 +426,17 @@ describe("demo-backlog", () => {
 // The comparison — one policy, four periods, four different traces
 // ---------------------------------------------------------------------------
 
+const PERIODS = ["demo-500", "demo-close", "demo-multi", "demo-backlog"] as const;
+
 describe("the four periods drive the controller differently", () => {
   it("reaches three different stop reasons across the periods", () => {
-    const stops = [...DEMO_DATASET_IDS].map((d) => of(d).trace.stop_reason);
-    expect(stops).toEqual(["ESCALATED", "CLOSED", "ESCALATED", "BUDGET_EXHAUSTED", "ESCALATED"]);
+    const stops = PERIODS.map((d) => of(d).trace.stop_reason);
+    expect(stops).toEqual(["ESCALATED", "CLOSED", "ESCALATED", "BUDGET_EXHAUSTED"]);
     expect(new Set(stops).size).toBe(3);
   });
 
   it("gives every period a distinct trace id and a distinct step count", () => {
-    const traces = [...DEMO_DATASET_IDS].map((d) => of(d).trace);
+    const traces = PERIODS.map((d) => of(d).trace);
     expect(new Set(traces.map((t) => t.trace_id)).size).toBe(traces.length);
     expect(new Set(traces.map((t) => t.steps.length)).size).toBe(traces.length);
   });
@@ -464,13 +466,20 @@ describe("the four periods drive the controller differently", () => {
 });
 
 /**
- * `demo-narrations` offline escalates: the regex reader cannot find six of the
- * eight references, so six credits open Suspense items. The same statement
- * with a model reading its narrations (a stand-in here, the committed
- * recording in the product) is a different period, decided by the same engine.
+ * `demo-narrations` hides six of its eight references the regex tokenizer
+ * cannot split out: glued to a label, broken by spaces or dashes. The engine
+ * searches each narration for a known settlement UTR at the same amount, so
+ * the period closes offline, every credit anchored with no model call.
  */
-describe("demo-narrations — what reading the narrations changes", () => {
-  it("closes when a model reads the references the offline reader cannot", async () => {
+describe("demo-narrations — the engine reads what the tokenizer cannot", () => {
+  it("closes offline, every narrated credit anchored by the engine", () => {
+    const { close, trace } = of("demo-narrations");
+    expect(close.period_status).toBe("CLOSED");
+    expect(close.gate.failed_gates).toEqual([]);
+    expect(trace.stop_reason).toBe("CLOSED");
+  });
+
+  it("closes the same with a model attached, which is never asked", async () => {
     const app = createApp({ registry: new RunRegistry({ replay: recorder(spans) }) });
     const created = await app.request("/runs", {
       method: "POST",
@@ -480,7 +489,6 @@ describe("demo-narrations — what reading the narrations changes", () => {
     expect(created.status).toBe(201);
     const { run_id } = (await created.json()) as RunCreated;
     const close = (await (await app.request(`/runs/${run_id}/close`)).json()) as CloseBody;
-    expect(of("demo-narrations").close.period_status).toBe("OPEN");
     expect(close.period_status).toBe("CLOSED");
     expect(close.gate.failed_gates).toEqual([]);
   });

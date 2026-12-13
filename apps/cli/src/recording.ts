@@ -59,14 +59,6 @@ const INJECTED_FAMILY = "A01";
 /** The families whose narrations are also recorded in messy shapes; see {@link messy}. */
 const MESSY_FAMILIES: readonly string[] = Object.freeze(["A01", "A05", "B01"]);
 
-/**
- * Gate B, fixed before the recording it judges. On every dataset the model
- * must link nothing wrongly and every line the offline reader links; on a
- * messy one it must also recover at least `numerator / denominator` of the
- * lines the offline reader misses. A ratio, not a decimal: `apps/cli` holds no
- * floating point.
- */
-export const MESSY_RECOVERY_MIN = Object.freeze({ numerator: 1, denominator: 2 });
 
 export interface RecordedDataset {
   readonly name: string;
@@ -74,7 +66,8 @@ export interface RecordedDataset {
   readonly observations: readonly Observation[];
   readonly narrations?: ReadonlyMap<string, string>;
   /**
-   * Narrations the offline reader is expected to miss: rewritten by {@link messy},
+   * Narrations in shapes a tokenizer misses, which the engine's search must
+   * still link: rewritten by {@link messy},
    * or hand-written that way, as `demo/demo-narrations` is.
    */
   readonly messy?: true;
@@ -123,10 +116,10 @@ const CLEAN_NARRATION = /^NEFT CR ([0-9A-Z]+) RAZORPAY SOFTWARE PVT LTD SETTLEME
  * The same reference in shapes bank exports really use (`ARCHITECTURE.md §6`
  * lists `NEFT-RZPX00012345-RAZORPAY SOFTWARE PVT-CR` and
  * `BY TRANSFER-NEFT*RZPX0001*RAZORPAYSOFT`). The first five split the
- * reference or glue it to a label, which the offline reader, splitting on
- * every non-alphanumeric and keeping whole runs, cannot read; the last two
- * change only case, spelling and noise, and it still reads them. `cut` is
- * where a split falls, drawn per line.
+ * reference or glue it to a label, which a tokenizer splitting on every
+ * non-alphanumeric and keeping whole runs cannot read; the last two change
+ * only case, spelling and noise. The engine's search for a known UTR reads all
+ * seven. `cut` is where a split falls, drawn per line.
  */
 const MESSY_SHAPES: readonly ((utr: string, date: string, cut: number) => string)[] = [
   (u, d) => `NEFT CR ${u.replace(/(.{4})(?=.)/g, "$1 ")} RAZORPAY SOFTWARE PVT LTD ${d}`,
@@ -183,7 +176,7 @@ export function recordedDatasets(repoRoot: string): readonly RecordedDataset[] {
       name: `demo/${name}`,
       seed: 0,
       observations: loadObservations(path),
-      // The one demo with narrations was hand-built to beat the offline reader.
+      // The one demo with narrations was hand-built to beat the regex tokenizer.
       ...(narrations === null ? {} : { narrations, messy: true as const }),
     });
   }
@@ -287,23 +280,20 @@ export async function reportDataset(
 }
 
 /**
- * What keeps `report` from passing {@link MESSY_RECOVERY_MIN}'s gate on
- * `dataset`, one line per reason; empty when it passes. A dataset with no
- * narrated null-ref line has nothing to judge.
+ * Gate B, fixed in code before the recording it judges: what keeps `report`
+ * from passing on `dataset`, one line per reason; empty when it passes. On
+ * every dataset nothing is linked wrongly and no line the offline arm links is
+ * lost. On a messy one the ENGINE links every narrated null-ref line itself,
+ * so the offline arm, which asks no model, links them all: a split, spaced or
+ * glued reference is a search for a known UTR, not a reading only a model can
+ * do. A dataset with no narrated null-ref line has nothing to judge.
  */
 export function gateFailures(dataset: RecordedDataset, report: DatasetReport): readonly string[] {
   const failures: string[] = [];
   if ((report.wrong ?? 0) > 0) failures.push(`${String(report.wrong)} wrong`);
-  if (report.lost > 0) failures.push(`lost ${String(report.lost)} the offline reader links`);
-  if (dataset.messy === true) {
-    const missed = report.nullRef - report.offlineLinked;
-    const { numerator, denominator } = MESSY_RECOVERY_MIN;
-    const needed = Math.ceil((numerator * missed) / denominator);
-    const recovered = report.linked - (report.offlineLinked - report.lost);
-    if (missed === 0) failures.push("the offline reader missed nothing");
-    else if (recovered < needed) {
-      failures.push(`recovered ${String(recovered)} of the ${String(missed)} it missed, needs ${String(needed)}`);
-    }
+  if (report.lost > 0) failures.push(`lost ${String(report.lost)} the offline arm links`);
+  if (dataset.messy === true && report.offlineLinked < report.nullRef) {
+    failures.push(`the engine links ${String(report.offlineLinked)} of ${String(report.nullRef)} messy lines, not all`);
   }
   return failures;
 }

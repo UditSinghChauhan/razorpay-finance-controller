@@ -81,6 +81,6 @@ describe("the model-use line follows the run's mode", () => {
   it("keeps the offline guarantee for offline runs and says what a replay run does", () => {
     expect(engineModelUse("offline")).toBe(ENGINE_MODEL_USE);
     expect(engineModelUse("replay")).toContain("no network or key");
-    expect(engineModelUse("replay")).toContain("the engine still makes every decision");
+    expect(engineModelUse("replay")).toContain("The engine still makes every decision");
   });
 });

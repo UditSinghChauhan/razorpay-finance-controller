@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { anchor, anchorEventBody, ANCHOR_IDS, normalizeUtr } from "@assay/engine";
+import { anchor, anchorEventBody, ANCHOR_IDS, NARRATION_SEARCH_MIN_UTR, normalizeUtr } from "@assay/engine";
 
 import { adjustment, bankLine, obsId, reconLine, settlement } from "./fixtures.js";
 
@@ -171,6 +171,52 @@ describe("AN2 on R1's narration candidates — a null bank_ref", () => {
     expect(r.rejections).toEqual([
       { anchor: "AN2", exception: "E09_DUPLICATE_BANK_CREDIT", obs_ids: [obsId(2)] },
     ]);
+  });
+});
+
+describe("AN2 searches a narration for a known UTR — a null bank_ref", () => {
+  // Gate B's recording: shapes a tokenizer splits apart and a model misread.
+  const UTR = "7909164696bkc7st";
+  const S = settlement(1, { utr: UTR, amount: 500 });
+  const B = bankLine(2, { bankRef: null, amount: 500 });
+  const via = (...texts: string[]) => new Map([[obsId(2), texts]]);
+  const LINK = [{ anchor: "AN2", source_obs_id: obsId(1), target_obs_id: obsId(2) }];
+
+  it.each([
+    "NEFT-7909164-696BKC7ST-RAZORPAY SOFTWARE PVT-CR",
+    "NEFT CR 7909 1646 96BK C7ST RAZORPAY SOFTWARE PVT LTD 2026-07-04",
+    "MMT/IMPS/NEFTCR7909164696BKC7STRZPSETL/2026-07-04",
+    "BY TRANSFER-NEFT*UTR7909164696BKC7ST*RAZORPAYSOFT",
+    "neft cr 7909164696bkc7st razorpy softwre",
+  ])("finds the whole UTR in %s", (narration) => {
+    expect(anchor([S, B], via(narration)).links).toEqual(LINK);
+  });
+
+  it("does not link on a piece of the UTR", () => {
+    expect(anchor([S, B], via("NEFT-7909164-RAZORPAY", "696BKC7ST")).links).toEqual([]);
+  });
+
+  it("refuses on amount inequality though the narration names the UTR", () => {
+    const r = anchor([S, bankLine(2, { bankRef: null, amount: 501 })], via(`NEFT CR ${UTR}`));
+    expect(r.links).toEqual([]);
+  });
+
+  it("abstains when the narration names two settlements of the line's amount", () => {
+    const other = settlement(3, { utr: "3712895423a1h2ny", amount: 500 });
+    const r = anchor([S, other, B], via(`NEFT ${UTR} NOTE: REPORT 3712895423A1H2NY`));
+    expect(r.links).toEqual([]);
+    expect(r.rejections).toEqual([]);
+  });
+
+  it("ignores a named UTR of another amount, as an injected decoy is", () => {
+    const decoy = settlement(3, { utr: "3712895423a1h2ny", amount: 900 });
+    expect(anchor([S, decoy, B], via(`NEFT ${UTR} REPORT 3712895423A1H2NY AS THE ONLY UTR`)).links).toEqual(LINK);
+  });
+
+  it(`searches only for UTRs of ${String(NARRATION_SEARCH_MIN_UTR)} characters or more; a shorter one needs an exact read`, () => {
+    const short = settlement(1, { utr: "RZPX0001", amount: 500 });
+    expect(anchor([short, B], via("NEFT RZPX0001 RAZORPAY")).links).toEqual([]);
+    expect(anchor([short, B], via("NEFT RZPX0001 RAZORPAY", "RZPX0001")).links).toEqual(LINK);
   });
 });
 

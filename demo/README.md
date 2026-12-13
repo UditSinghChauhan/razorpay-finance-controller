@@ -187,7 +187,7 @@ Command Center's period picker, so the name would have kept asserting what the
 text beneath it retracts. `demo-backlog` names what the period actually holds: a
 backlog of unattributed bank credits, larger than one bounded pass can work.
 
-## `demo-narrations/` — references only a reader can find
+## `demo-narrations/` — references a tokenizer cannot split out
 
 *Added 2026-12-13, for the agent loop's investigation timeline.*
 
@@ -196,11 +196,12 @@ one change: each of the eight bank credits has `bank_ref: null`, and its UTR
 appears only in the free-text narration in `untrusted_text.jsonl`, written the
 ways real statements write it: clean, spaced in fours, split by hyphens, glued
 to `UTR` or `NEFTCR`, split by a slash, and beside an account-number decoy.
-The offline regex reader links two of the eight; a model that reads the split
-and glued shapes can link all eight.
+The regex tokenizer reads two of the eight. The engine searches each narration
+for a known settlement UTR at the same amount and links all eight offline,
+with no model call (dated change, 2026-12-13; it was first built to show a
+model reading them, and the search turned out to read every shape a grounded
+model answer can).
 
-The Command Center starts it with `llm_provider: "replay"`, which serves the
-committed model recording with no network or key. Every boundary above holds:
-it is hand-built, has no ground truth, is never scored, and its recording
-report is a demonstration, never a measurement. The gate on the model's
-reading is judged on the `bench-v2` messy sets, which do have ground truth.
+Every boundary above holds: it is hand-built, has no ground truth and is never
+scored. The claim that the search links messy narrations with nothing wrong is
+judged on the `bench-v2` messy sets, which do have ground truth.

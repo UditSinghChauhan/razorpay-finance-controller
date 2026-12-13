@@ -652,6 +652,19 @@ model is wrong or hostile?*
   candidates it produces are only *filtered* against real settlement UTRs. A
   wrong parse costs a missed anchor (→ ambiguity → abstention), never a wrong
   allocation.
+- **Finding, dated 2026-12-13 (the bullets above are unedited).** The rule was
+  sufficient. A grounded `R1` candidate is a verbatim substring of the
+  narration, and `AN2` matches a candidate exactly against a known settlement
+  UTR, so any link a grounded reading makes is a known UTR inside the
+  separator-stripped narration. `S1` now searches for exactly that: a known UTR
+  of at least 12 characters (the IMPS/UPI length, the shortest Indian rail
+  reference) at the line's amount, or an exact read for a shorter one, abstaining
+  when two same-amount UTRs are found. On every narrated `bench-v2` set,
+  messy and injected included, it links every null-ref line with none wrong
+  and no model call, where `gemini-3.1-flash-lite` recovered 9 of 30 messy
+  lines on the first recording. `R1` is asked only about a line the search
+  leaves unlinked; such an anchor's actor is the `deterministic`
+  `engine.s1_offline_reader`.
 
 ### R2 · `classify_exception`
 

@@ -71,8 +71,11 @@ describe.each(BENCH_V2_FAMILY_IDS)("%s", (familyId) => {
     }
     for (const [id, state] of before) if (!nullRefIds.has(id)) expect(after.get(id)).toBe(state);
 
-    const r1 = withText.evidence.llm_calls.filter((c) => c.role === "R1_parse_narration");
-    expect(r1.map((c) => c.outcome)).toEqual(nullRef.map(() => "accepted"));
-    expect(without.evidence.llm_calls.some((c) => c.role === "R1_parse_narration")).toBe(false);
+    // The engine reads every narration here itself: no R1 call is made, and
+    // each ANCHOR event names the deterministic reader, not a model.
+    expect(withText.evidence.llm_calls.some((c) => c.role === "R1_parse_narration")).toBe(false);
+    const anchors = withText.evidence.chain.events.filter((e) => e.kind === "ANCHOR");
+    expect(anchors).toHaveLength(nullRef.length);
+    for (const e of anchors) expect(e.actor).toMatchObject({ type: "deterministic", component: "engine.s1_offline_reader" });
   });
 });

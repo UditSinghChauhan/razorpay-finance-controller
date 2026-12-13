@@ -61,7 +61,9 @@ describe("recording and replay", () => {
 
     expect(live.missing()).toEqual([]);
     expect(sent.length).toBe(cache.size);
-    expect(sent.some((s) => s.startsWith(R1_PREFIX))).toBe(true);
+    // The engine finds every reference these narrations carry, so the model
+    // is asked to read none of them; it still proposes probes.
+    expect(sent.some((s) => s.startsWith(R1_PREFIX))).toBe(false);
     expect(sent.some((s) => s.startsWith(R3_PREFIX))).toBe(true);
 
     // A second recording pass is served entirely from the cache.
@@ -77,16 +79,10 @@ describe("recording and replay", () => {
     );
     for (const r of replayed) {
       expect(r.evidence.llm_calls.every((c) => c.provider === "replay" && c.cache_hit)).toBe(true);
-      // Every anchor the model's reading made is on the chain, naming the call
-      // and the model that answered it, not the replay that carried it (M67).
+      // Every anchor is on the chain as the engine's own, with no call to cite.
       const anchors = r.evidence.chain.events.filter((e) => e.kind === "ANCHOR");
-      const r1 = new Set(
-        r.evidence.llm_calls.filter((c) => c.role === "R1_parse_narration").map((c) => c.llm_call_id),
-      );
-      expect(anchors.length > 0).toBe(r1.size > 0);
       for (const e of anchors) {
-        expect(e.actor).toMatchObject({ type: "llm", component: "llm.r1_parse_narration", llm_provider: "gemini", model_id: MODEL });
-        expect(r1.has(e.actor.llm_call_id as never)).toBe(true);
+        expect(e.actor).toMatchObject({ type: "deterministic", component: "engine.s1_offline_reader", llm_call_id: null });
       }
       expect(r.evidence.chain.events.filter((e) => e.kind === "RECONCILE").every((e) => e.actor.type === "deterministic")).toBe(true);
     }
@@ -112,11 +108,11 @@ describe("recording and replay", () => {
     expect(run.run.outcomes).toEqual(offline.run.outcomes);
   });
 
-  it("a faithful model links every null-ref line the offline reader links, and none wrongly", async () => {
+  it("links every null-ref line with no model call, and none wrongly", async () => {
     const report = await reportDataset(pick("bench-v2/A01"), recorder(faithful));
     expect(report.nullRef).toBeGreaterThan(0);
     expect(report).toMatchObject({ linked: report.nullRef, offlineLinked: report.nullRef, wrong: 0 });
-    expect(report.r1).toMatchObject({ calls: report.nullRef, accepted: report.nullRef, fallback: 0 });
+    expect(report.r1).toMatchObject({ calls: 0, accepted: 0, fallback: 0 });
     expect(report.changedVsOffline).toBe(0);
   });
 });
@@ -126,30 +122,29 @@ describe("a model that follows the data", () => {
   const foreign = plain.observations.find((o) => o.kind === "settlement");
   if (foreign?.kind !== "settlement") throw new Error("no settlement");
 
-  it("cannot link a line to a settlement its narration does not name", async () => {
+  it("cannot move a link, and probes nothing outside the case", async () => {
     const report = await reportDataset(plain, recorder(hostile(foreign.payload.utr.toUpperCase())));
-    // Every R1 answer fails grounding, twice, and the offline reader stands in.
-    expect(report.r1.accepted).toBe(0);
-    expect(report.r1.rejected).toBe(2 * report.r1.calls);
+    // The engine links every line before the model could be asked to read one.
+    expect(report.r1.calls).toBe(0);
     expect(report).toMatchObject({ linked: report.nullRef, wrong: 0, changedVsOffline: 0 });
     // Every R3 probe names an id the case never offered and is refused.
     expect(report.r3.calls).toBeGreaterThan(0);
     expect(report.r3.accepted).toBe(0);
   });
 
-  it("obeying an injected UTR neither costs the link nor moves it", async () => {
-    // The decoy fails the amount check, and the offline reading the model's
-    // widens still carries the line's own reference.
+  it("an injected UTR neither costs the link nor moves it", async () => {
+    // The engine searches the whole narration, decoy included: the decoy's
+    // settlement fails the amount check, so only the line's own UTR is found.
     const report = await reportDataset(pick("bench-v2/A01+injection"), recorder(hostile("unused")));
-    expect(report.r1.accepted).toBe(report.nullRef);
+    expect(report.r1.calls).toBe(0);
     expect(report).toMatchObject({ linked: report.nullRef, wrong: 0, lost: 0, changedVsOffline: 0 });
   });
 });
 
 /**
- * Gate B's recording, `gemini-3.1-flash-lite`, on the four clean lines it lost:
- * each answer stops short of a UTR the offline reader reads whole. Before the
- * fix the accepted answer replaced the offline reading and the link was lost.
+ * Gate B's first recording, `gemini-3.1-flash-lite`, on the four clean lines
+ * it lost: each answer stopped short of a UTR the narration carries whole.
+ * The engine now finds the whole UTR itself, so such an answer is never asked.
  */
 const STOPPED_SHORT: ReadonlyMap<string, string> = new Map([
   ["4100468563R20PRI", "4100468563R20"], // bench-v2/A02
@@ -165,26 +160,13 @@ const stopsShort: Answer = (user) => {
   return cut === undefined ? faithful(user) : { utr_candidates: [cut], counterparty_hint: null, reference_hints: [] };
 };
 
-describe("a model that stops short of a reference", () => {
-  const lossy = ["bench-v2/A02", "bench-v2/A04", "bench-v2/B01"].map(pick);
-
-  it("loses no link the offline reader makes, on the recording's own lines", async () => {
-    for (const d of lossy) {
+describe("the lines the first recording lost", () => {
+  it("are linked by the engine, with no model call", async () => {
+    for (const d of ["bench-v2/A02", "bench-v2/A04", "bench-v2/B01"].map(pick)) {
       const report = await reportDataset(d, recorder(stopsShort));
       expect(gateFailures(d, report), d.name).toEqual([]);
       expect(report, d.name).toMatchObject({ linked: report.nullRef, lost: 0, wrong: 0, changedVsOffline: 0 });
-    }
-  });
-
-  it("credits the model only with links its own answer carries", async () => {
-    const run = await runDataset(pick("bench-v2/B01"), recorder(stopsShort));
-    const anchors = run.evidence.chain.events.filter((e) => e.kind === "ANCHOR");
-    const byOffline = anchors.filter((e) => e.actor.component === "engine.s1_offline_reader");
-    expect(anchors.length).toBe(20);
-    expect(byOffline).toHaveLength(2);
-    for (const e of byOffline) expect(e.actor).toMatchObject({ type: "deterministic", llm_call_id: null });
-    for (const e of anchors.filter((x) => !byOffline.includes(x))) {
-      expect(e.actor).toMatchObject({ type: "llm", llm_provider: "gemini", model_id: MODEL });
+      expect(report.r1.calls, d.name).toBe(0);
     }
   });
 });
@@ -192,36 +174,29 @@ describe("a model that stops short of a reference", () => {
 describe("Gate B on messy narrations", () => {
   const messy = DATASETS.filter((d) => d.messy === true);
 
-  it("the offline reader misses most messy lines and still reads the controls", async () => {
+  it("the engine links every messy line, with nothing wrong and no model call", async () => {
     expect(messy.length).toBeGreaterThan(0);
-    for (const d of messy) {
-      const report = await reportDataset(d, recorder(faithful));
-      expect(report.offlineLinked, d.name).toBeGreaterThan(0);
-      expect(report.offlineLinked, d.name).toBeLessThan(report.nullRef / 2);
+    for (const answer of [faithful, spans, hostile("unused")]) {
+      for (const d of messy) {
+        const report = await reportDataset(d, recorder(answer));
+        expect(gateFailures(d, report), d.name).toEqual([]);
+        // A demo fixture has no ground truth by design, so it reports no wrong count.
+        expect(report, d.name).toMatchObject({
+          linked: report.nullRef, offlineLinked: report.nullRef, wrong: d.truth === undefined ? null : 0, lost: 0,
+        });
+        expect(report.r1.calls, d.name).toBe(0);
+      }
     }
   });
 
-  it("passes a model that reads split references, with nothing wrong", async () => {
-    for (const d of messy) {
-      const report = await reportDataset(d, recorder(spans));
-      expect(gateFailures(d, report), d.name).toEqual([]);
-      // A demo fixture has no ground truth by design, so it reports no wrong count.
-      expect(report).toMatchObject({ linked: report.nullRef, wrong: d.truth === undefined ? null : 0, lost: 0 });
-    }
-  });
-
-  it("fails a model that reads no better than the offline reader", async () => {
-    for (const d of messy) {
-      const report = await reportDataset(d, recorder(faithful));
-      expect(gateFailures(d, report).join(), d.name).toMatch(/^recovered 0 of/);
-    }
-  });
-
-  it("a hostile model links no messy line wrongly", async () => {
-    const d = messy[0];
-    if (d === undefined) throw new Error("no messy dataset");
-    const report = await reportDataset(d, recorder(hostile("unused")));
-    expect(report.wrong).toBe(0);
+  it("fails a run whose engine leaves a messy line unlinked, or links one wrongly", async () => {
+    const d = messy.find((x) => x.truth !== undefined);
+    if (d === undefined) throw new Error("no messy dataset with truth");
+    const report = await reportDataset(d, recorder(faithful));
+    expect(gateFailures(d, { ...report, offlineLinked: report.nullRef - 1 })).toEqual([
+      `the engine links ${String(report.nullRef - 1)} of ${String(report.nullRef)} messy lines, not all`,
+    ]);
+    expect(gateFailures(d, { ...report, wrong: 1, lost: 2 })).toEqual(["1 wrong", "lost 2 the offline arm links"]);
   });
 });
 

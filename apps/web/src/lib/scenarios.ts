@@ -86,9 +86,7 @@ export const DEMO_SCENARIOS: readonly DemoScenario[] = Object.freeze([
     evidence: "Eight bank credits with no reference, UTR only in the narration",
     description:
       "Eight bank credits whose reference sits in free-text narrations written the ways real " +
-      "statements write them: spaced, split, glued to other words. Run with the recorded model " +
-      "reading them, replayed with no network or key.",
-    llmProvider: "replay",
+      "statements write them: spaced, split, glued to other words.",
   }),
 ]);
 

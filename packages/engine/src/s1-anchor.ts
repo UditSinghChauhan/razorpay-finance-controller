@@ -114,6 +114,15 @@ export function normalizeUtr(raw: string): string {
   return out;
 }
 
+/**
+ * The shortest settlement UTR S1 searches a narration for, rather than matching
+ * a read candidate exactly: twelve, the length of an IMPS or UPI reference
+ * number and the shortest of the Indian rails' references (NEFT's is sixteen,
+ * RTGS's twenty-two). A shorter one could turn up inside unrelated text by
+ * chance, so it anchors only on an exact match.
+ */
+export const NARRATION_SEARCH_MIN_UTR = 12;
+
 function isMemberEligible(o: Observation): boolean {
   return (MEMBER_ELIGIBLE_KINDS as readonly string[]).includes(o.kind);
 }
@@ -206,19 +215,37 @@ export function anchor(
     else bucket.push(s);
   }
 
-  // `ARCHITECTURE.md §5`/`§6` R1: a line with no `bank_ref` keys on the UTR
-  // candidates `R1` read from its narration, and only where exactly one
-  // candidate meets a settlement on the SAME key. A wrong or hostile parse can
-  // therefore miss an anchor, never create one the structured fields would not
-  // support.
+  // `ARCHITECTURE.md §5`/`§6` R1: a line with no `bank_ref` keys on the text
+  // read from its narration, and only where that text meets exactly one
+  // settlement key. A candidate meets a settlement of the line's own amount when
+  // it IS that settlement's UTR or, for a UTR of at least
+  // {@link NARRATION_SEARCH_MIN_UTR} characters, CONTAINS it whole once both are
+  // normalized: the deterministic search that reads a reference split
+  // (`NEFT-7909164-696BKC7ST`), spaced or glued to a label
+  // (`NEFTCR…RZPSETL`). Every key still names a real settlement of the same
+  // amount, so a wrong or hostile reading can miss an anchor (or make a line
+  // ambiguous, which abstains), never create one the structured fields would
+  // not support.
+  const settlementsByAmount = new Map<number, string[]>();
+  for (const s of settlements) {
+    const utrs = settlementsByAmount.get(s.payload.amount);
+    if (utrs === undefined) settlementsByAmount.set(s.payload.amount, [normalizeUtr(s.payload.utr)]);
+    else utrs.push(normalizeUtr(s.payload.utr));
+  }
   const bankKeyOf = (b: Obs<"bank_line">): string | null => {
     const ref = b.payload.bank_ref;
     if (ref !== null) return keyOf(ref, b.payload.amount);
-    const [only, ...rest] = new Set(
-      (narrationUtrs.get(b.obs_id) ?? [])
-        .map((utr) => keyOf(utr, b.payload.amount))
-        .filter((key) => settlementByKey.has(key)),
-    );
+    const sameAmount = settlementsByAmount.get(b.payload.amount) ?? [];
+    const keys = new Set<string>();
+    for (const read of narrationUtrs.get(b.obs_id) ?? []) {
+      const text = normalizeUtr(read);
+      for (const utr of sameAmount) {
+        if (utr === text || (utr.length >= NARRATION_SEARCH_MIN_UTR && text.includes(utr))) {
+          keys.add(keyOf(utr, b.payload.amount));
+        }
+      }
+    }
+    const [only, ...rest] = keys;
     return only !== undefined && rest.length === 0 ? only : null;
   };
 

@@ -670,18 +670,27 @@ so a `.env` that did not reach the server is visible before any request is made.
 ### The model inside the run loop
 
 Two roles inside the run can go to the model selected in `.env`: `R1` reads a
-bank narration for reference candidates, and `R3` picks the next probe on an
-ambiguous case. Neither decides anything: `R1`'s candidates must appear verbatim
-in the narration and anchor only on a unique exact (UTR, amount) match, and
-`R3`'s probe must name an id the case offers. The answers are recorded once and
-committed under `fixtures/agent-recording/` (its `manifest.json` names the model
-and hashes the prompts), so CI and everyone else replay them with no key.
+bank narration the engine could not read itself, and `R3` picks the next probe
+on an ambiguous case. Neither decides anything: `R1`'s candidates must appear
+verbatim in the narration and anchor only when they name one real settlement of
+the line's amount, and `R3`'s probe must name an id the case offers. The answers
+are recorded once and committed under `fixtures/agent-recording/` (its
+`manifest.json` names the model and hashes the prompts), so CI and everyone else
+replay them with no key.
 
-Gate B, fixed before the recording: on every dataset the model links no line
-wrongly and loses none the offline reader links, and on the `+messy` datasets,
-where references are split or glued to labels as real statements write them,
-it recovers at least half of the lines the offline reader misses. CI fails on
-any of those, or on a recording made on other prompt text.
+Reading a reference out of a narration turned out not to need a model. S1
+searches the narration for a known settlement UTR of the line's amount, with
+separators and case ignored, so a reference split, spaced or glued to a label
+(`NEFT-7909164-696BKC7ST-…`, `NEFTCR…RZPSETL`) links with no model call. On
+Gate B's first recording `gemini-3.1-flash-lite` recovered 9 of 30 such lines;
+the search links all 63 messy lines with none wrong, and no answer that must be
+verbatim and exact could ever beat it. `R1` is asked only about a line the
+search leaves unlinked.
+
+Gate B, fixed in code before any recording: on every dataset nothing is linked
+wrongly and nothing the offline arm links is lost, and on the `+messy` datasets
+the engine links every narrated line itself. CI fails on any of those, or on a
+recording made on other prompt text.
 
     pnpm run agent:record   # live: asks only for answers not yet kept; prints counts only
     pnpm run agent:report   # no key: strict replay of the committed answers, same table

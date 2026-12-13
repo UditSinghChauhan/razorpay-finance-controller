@@ -1121,18 +1121,22 @@ const OFFLINE_READER_ACTOR: EventActor = Object.freeze({
 });
 
 /**
- * `R1` over every bank line that has no `bank_ref` and a bound narration, in
- * `obs_id` order so the call records are deterministic. Each call passes the
- * adjudicator's schema, allowlist and substring-grounding checks. A line's
- * candidates are the model's reading WIDENED by the offline reader's, never
- * replaced by it: a model span that stops short (`4100468563R20` for
- * `4100468563R20PRI`, Gate B's recording) would otherwise throw away the whole
- * token the tokenizer had. Both are verbatim spans of the narration and
- * `anchor()` links only on one exact (UTR, amount) match, so the union can cost
- * an anchor through ambiguity, never create a wrong one. Every line offered is a
- * key of the result; `answeredBy` keeps, per line, the call that answered and
- * the candidates it alone read, so an ANCHOR event credits the model only for a
- * link its own reading supports.
+ * What S1 reads out of every bank line that has no `bank_ref` and a bound
+ * narration. The engine reads first: it is handed the narration with the offline
+ * tokenizer's tokens, and `anchor()` searches it for a known settlement UTR of
+ * the line's amount
+ * (`ARCHITECTURE.md §6` R1: "reporting 'the rule was sufficient here' is a
+ * legitimate finding"). Only a line that reading leaves unlinked is put to
+ * `R1`, in `obs_id` order so the call records are deterministic, through the
+ * adjudicator's schema, allowlist and substring-grounding checks.
+ *
+ * A model's reading WIDENS the offline one, never replaces it: a span that stops
+ * short (`4100468563R20` for `4100468563R20PRI`, Gate B's first recording) would
+ * otherwise discard text the engine could read. Every key still has to name a
+ * real settlement of the line's amount, so the union can cost an anchor through
+ * ambiguity, never create a wrong one. Every line offered is a key of the
+ * result; `answeredBy` keeps the call that answered and the candidates it alone
+ * read, so an ANCHOR event credits a model only with a link its own reading makes.
  */
 async function narrationUtrs(
   provider: LlmProvider,
@@ -1147,23 +1151,31 @@ async function narrationUtrs(
     if (o.kind !== "bank_line" || o.payload.bank_ref !== null) continue;
     const narration = narrations.get(o.obs_id);
     if (narration === undefined) continue;
+    // The narration itself is what anchor() searches; the tokenizer's tokens
+    // add the exact matches it makes on references too short to search for.
+    const tokens = offlineR1({ role: "R1", obs_id: o.obs_id, narration }).utr_candidates;
+    out.set(o.obs_id, [...new Set([narration, ...tokens])]);
+  }
+  const linked = new Set(anchor(sorted, out).links.map((l) => l.target_obs_id as string));
+  for (const [obsId, offline] of out) {
+    if (linked.has(obsId)) continue;
+    const narration = narrations.get(obsId) ?? "";
     const r1 = await adjudicate<R1Output>(provider, {
       runId,
       request: {
         role: "R1",
         schema: R1OutputSchema,
         systemPromptId: R1_SYSTEM_PROMPT_ID,
-        input: { role: "R1", obs_id: o.obs_id, narration },
+        input: { role: "R1", obs_id: obsId, narration },
         idAllowlist: [],
       },
       grounding: (value) => groundR1(value, narration),
     });
     calls.push(...r1.calls);
     const read = r1.value?.utr_candidates ?? [];
-    const offline = offlineR1({ role: "R1", obs_id: o.obs_id, narration }).utr_candidates;
-    out.set(o.obs_id, [...new Set([...read, ...offline])]);
+    out.set(obsId, [...new Set([...read, ...offline])]);
     const answer = r1.calls.at(-1);
-    if (r1.value !== null && answer !== undefined) answeredBy?.set(o.obs_id, { call: answer, utrs: read });
+    if (r1.value !== null && answer !== undefined) answeredBy?.set(obsId, { call: answer, utrs: read });
   }
   return out;
 }
