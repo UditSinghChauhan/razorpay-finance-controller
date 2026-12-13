@@ -67,6 +67,7 @@ import { appendEvent, type LedgerChain } from "./hash-chain.js";
 import type { DecisionState } from "./projection.js";
 import type { LedgerStore } from "./store.js";
 import type { ValidatedDecision } from "./validated-decision.js";
+import type { ValidatedAnchorEvent } from "./validated-anchor-event.js";
 import type { ValidatedProbeEvent } from "./validated-probe-event.js";
 
 // ---------------------------------------------------------------------------
@@ -484,24 +485,82 @@ export function postProbeEvent(
   stamp: EventStamp,
   store: LedgerStore,
 ): LedgerWriteResult {
-  // Read through a widened view: the branded type makes these comparisons
-  // statically impossible, which is the point of the type and exactly why the
-  // runtime check has to look past it.
-  const raw = event as unknown as {
-    readonly kind: unknown;
-    readonly journal_lines: unknown;
-    readonly certificate: unknown;
-    readonly decision_id: unknown;
-  };
-  const refuse = (why: string): never => {
+  return appendRecord(state, "PROBE", event, stamp, store, (why) => {
     throw new RejectedProbeEventError(
       stamp.evt_id,
       `PROBE event ${stamp.evt_id} refused: ${why}. postProbeEvent records a probe and ` +
         `refuses money; a posting reaches the ledger only through a ValidatedDecision ` +
         `minted by S5 (ARCHITECTURE.md §4 boundary 3, M65)`,
     );
+  });
+}
+
+// ---------------------------------------------------------------------------
+// The third entry point — an anchor a model read, never money (M67)
+// ---------------------------------------------------------------------------
+
+/** `postAnchorEvent` refused an `ANCHOR` event; a caller defect, as for a probe. */
+export class RejectedAnchorEventError extends Error {
+  readonly evt_id: EventId;
+
+  constructor(evtId: EventId, message: string) {
+    super(message);
+    this.name = "RejectedAnchorEventError";
+    this.evt_id = evtId;
+  }
+}
+
+/**
+ * Record one anchor S1 established from a model's reading of a narration.
+ *
+ * The same five refusals as {@link postProbeEvent}, for kind `ANCHOR`, and the
+ * same path after them. The stamp's `actor` names the `R1` call whose answer
+ * the anchor rests on, which is the point: `§16`'s actor block answers *"was a
+ * model involved?"* for the one step a model influenced, while every decision
+ * downstream keeps its deterministic actor. No line, gate input or projection
+ * moves.
+ *
+ * @throws RejectedAnchorEventError on any of the five refusals
+ * @throws LedgerEventError if any field is one `DATA_MODEL.md §16` does not admit
+ */
+export function postAnchorEvent(
+  state: LedgerWriteState,
+  event: ValidatedAnchorEvent,
+  stamp: EventStamp,
+  store: LedgerStore,
+): LedgerWriteResult {
+  return appendRecord(state, "ANCHOR", event, stamp, store, (why) => {
+    throw new RejectedAnchorEventError(
+      stamp.evt_id,
+      `ANCHOR event ${stamp.evt_id} refused: ${why}. postAnchorEvent records an anchor and ` +
+        `refuses money; a posting reaches the ledger only through a ValidatedDecision ` +
+        `minted by S5 (ARCHITECTURE.md §4 boundary 3, M67)`,
+    );
+  });
+}
+
+/**
+ * The shared path of the two record-only entry points: refuse, then append,
+ * commit and return, exactly as `postValidatedDecision` does after its checks.
+ */
+function appendRecord(
+  state: LedgerWriteState,
+  kind: "PROBE" | "ANCHOR",
+  event: ValidatedProbeEvent | ValidatedAnchorEvent,
+  stamp: EventStamp,
+  store: LedgerStore,
+  refuse: (why: string) => never,
+): LedgerWriteResult {
+  // Read through a widened view: the branded types make these comparisons
+  // statically impossible, which is the point of the types and exactly why the
+  // runtime check has to look past them.
+  const raw = event as unknown as {
+    readonly kind: unknown;
+    readonly journal_lines: unknown;
+    readonly certificate: unknown;
+    readonly decision_id: unknown;
   };
-  if (raw.kind !== "PROBE") refuse(`kind is ${JSON.stringify(raw.kind)}, not "PROBE"`);
+  if (raw.kind !== kind) refuse(`kind is ${JSON.stringify(raw.kind)}, not "${kind}"`);
   if (!Array.isArray(raw.journal_lines) || raw.journal_lines.length !== 0) {
     refuse("it carries journal lines");
   }
@@ -516,7 +575,7 @@ export function postProbeEvent(
     run_id: state.chain.run_id,
     ts: stamp.ts,
     actor: stamp.actor,
-    kind: "PROBE",
+    kind,
     subject_ids: event.subject_ids,
     evidence_ids: event.evidence_ids,
     decision_id: null,
@@ -547,7 +606,7 @@ export function postProbeEvent(
   return Object.freeze({
     state: Object.freeze({
       chain,
-      // Unchanged: a PROBE event is not a decision, and indexing one here would
+      // Unchanged: neither record is a decision, and indexing one here would
       // refuse the decision it informed as a duplicate.
       posted_decision_ids: new Set(state.posted_decision_ids),
       posted_event_ids: eventIds,

@@ -78,14 +78,14 @@ export class ReplayProvider implements LlmProvider {
   readonly requiresNetwork = false;
   readonly meteredCost = false;
   readonly modelId: string;
+  readonly answersFor: LlmProviderId;
 
   readonly #cache: ReplayCache;
-  readonly #recordedProvider: LlmProviderId;
   readonly #strict: boolean;
 
   constructor(options: ReplayOptions) {
     this.#cache = options.cache;
-    this.#recordedProvider = options.recordedProvider ?? "replay";
+    this.answersFor = options.recordedProvider ?? "replay";
     this.modelId = options.recordedModelId ?? "replay-v1";
     this.#strict = options.strict ?? true;
   }
@@ -99,7 +99,7 @@ export class ReplayProvider implements LlmProvider {
    */
   async invoke<T>(req: InvokeRequest<T>): Promise<InvokeResult<T>> {
     const hashes = callHashes({
-      provider: this.#recordedProvider,
+      provider: this.answersFor,
       modelId: this.modelId,
       systemPromptId: req.systemPromptId,
       input: req.input,

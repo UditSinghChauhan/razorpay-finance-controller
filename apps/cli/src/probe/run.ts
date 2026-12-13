@@ -5,6 +5,7 @@ import {
   R3OutputSchema,
   R3_SYSTEM_PROMPT_ID,
   adjudicate,
+  answeringProvider,
   type LlmCall,
   type LlmProvider,
   type R3AvailableProbe,
@@ -411,7 +412,10 @@ export async function runProbeLoop(input: ProbeRunInput): Promise<ProbeRunResult
         probe_id: probeId,
         proposer: Object.freeze({
           type: "llm" as const,
-          llm_provider: answeredBy?.provider ?? adjudicated.acceptedFrom ?? input.provider.id,
+          llm_provider:
+            answeredBy === undefined
+              ? (adjudicated.acceptedFrom ?? input.provider.id)
+              : answeringProvider(answeredBy, input.provider),
           model_id: answeredBy?.model_id ?? input.provider.modelId,
           prompt_hash: answeredBy?.system_prompt_hash ?? null,
           llm_call_id: answeredBy?.llm_call_id ?? null,

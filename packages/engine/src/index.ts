@@ -16,6 +16,7 @@
 export {
   ANCHOR_IDS,
   anchor,
+  anchorEventBody,
   normalizeUtr,
   type AnchorExceptionClass,
   type AnchorId,

@@ -515,6 +515,16 @@ re-checked at runtime: kind `PROBE`, no journal line, no certificate, no
 no balance, enters no gate as a posting, and cannot be mistaken for the decision
 it informed. `apps/cli` still may not call `appendEvent`.
 
+**Dated addition, 2026-12-13 (register row `DATA_MODEL.md §22.2` M67; the
+paragraphs above are unedited).** A third entry point on the same terms:
+`postAnchorEvent` records an `ANCHOR` event for an `AN2` link `S1` established
+from reference candidates `R1` read out of a bank line's narration. It accepts
+only a `ValidatedAnchorEvent`, which `packages/engine/src/s1-anchor.ts` alone
+mints and only from an `AN2` link, re-checks the same five refusals at runtime,
+and moves no money. Its actor names the `R1` call the anchor rests on, so the
+chain answers *"was a model involved?"* for the one step a model influenced,
+while every `RECONCILE` actor stays deterministic.
+
 #### The `ValidatedDecision` contract `[ASSAY-MODEL]`
 
 Four documents named this type and none defined it. It is defined here, because

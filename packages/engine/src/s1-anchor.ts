@@ -1,4 +1,5 @@
-import type { Observation, ObservationId } from "@assay/domain";
+import type { CanonicalValue, Observation, ObservationId } from "@assay/domain";
+import { hashCanonical, type ValidatedAnchorEvent } from "@assay/ledger";
 
 import { MEMBER_ELIGIBLE_KINDS } from "./frozen.js";
 
@@ -338,4 +339,38 @@ export function anchor(
     anchored_obs_ids: Object.freeze(sortedIds(anchored)),
     unanchored_member_obs_ids: Object.freeze(sortedIds(unanchoredMembers)),
   };
+}
+
+/**
+ * The `ANCHOR` event body for an `AN2` link S1 established from the reference
+ * candidates a model read out of the bank line's narration (M67).
+ *
+ * Only an established `AN2` link is accepted: it is the one anchor whose key
+ * can come from text, and an `AN1`/`AN3`/`AN4` link rests on structured fields
+ * alone. The body moves no money and decides nothing; the caller stamps the
+ * actor with the `R1` call the candidates came from.
+ *
+ * @throws Error if `link` is not an `AN2` link
+ */
+export function anchorEventBody(
+  link: AnchorLink,
+  utrCandidates: readonly string[],
+): ValidatedAnchorEvent {
+  if (link.anchor !== "AN2") {
+    throw new Error(`anchorEventBody: ${link.anchor} rests on no narration; only an AN2 link is recorded`);
+  }
+  const body = Object.freeze({
+    kind: "ANCHOR" as const,
+    subject_ids: Object.freeze([link.target_obs_id, link.source_obs_id]),
+    evidence_ids: Object.freeze([]),
+    decision_id: null,
+    inputs_hash: hashCanonical({
+      link: { ...link },
+      utr_candidates: [...utrCandidates],
+    } as unknown as CanonicalValue),
+    journal_lines: Object.freeze([]),
+    certificate: null,
+  });
+  // The single widening to ValidatedAnchorEvent in the workspace (M67).
+  return body as unknown as ValidatedAnchorEvent;
 }

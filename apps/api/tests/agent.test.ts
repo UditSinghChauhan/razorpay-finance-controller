@@ -133,6 +133,18 @@ describe("recording and replay", () => {
     );
     for (const r of replayed) {
       expect(r.evidence.llm_calls.every((c) => c.provider === "replay" && c.cache_hit)).toBe(true);
+      // Every anchor the model's reading made is on the chain, naming the call
+      // and the model that answered it, not the replay that carried it (M67).
+      const anchors = r.evidence.chain.events.filter((e) => e.kind === "ANCHOR");
+      const r1 = new Set(
+        r.evidence.llm_calls.filter((c) => c.role === "R1_parse_narration").map((c) => c.llm_call_id),
+      );
+      expect(anchors.length > 0).toBe(r1.size > 0);
+      for (const e of anchors) {
+        expect(e.actor).toMatchObject({ type: "llm", component: "llm.r1_parse_narration", llm_provider: "gemini", model_id: MODEL });
+        expect(r1.has(e.actor.llm_call_id as never)).toBe(true);
+      }
+      expect(r.evidence.chain.events.filter((e) => e.kind === "RECONCILE").every((e) => e.actor.type === "deterministic")).toBe(true);
     }
   });
 

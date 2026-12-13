@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { anchor, ANCHOR_IDS, normalizeUtr } from "@assay/engine";
+import { anchor, anchorEventBody, ANCHOR_IDS, normalizeUtr } from "@assay/engine";
 
 import { adjustment, bankLine, obsId, reconLine, settlement } from "./fixtures.js";
 
@@ -130,6 +130,16 @@ describe("AN2 on R1's narration candidates — a null bank_ref", () => {
     expect(r.links).toEqual([
       { anchor: "AN2", source_obs_id: obsId(1), target_obs_id: obsId(2) },
     ]);
+  });
+
+  it("records the link as an ANCHOR body that moves no money (M67)", () => {
+    const [link] = anchor([S, B], via("UTR1")).links;
+    if (link === undefined) throw new Error("fixture");
+    const body = anchorEventBody(link, ["UTR1"]);
+    expect(body).toMatchObject({ kind: "ANCHOR", subject_ids: [obsId(2), obsId(1)], decision_id: null });
+    expect(body.journal_lines).toEqual([]);
+    expect(anchorEventBody(link, ["UTR1", "X"]).inputs_hash).not.toBe(body.inputs_hash);
+    expect(() => anchorEventBody({ ...link, anchor: "AN1" }, [])).toThrow(/only an AN2 link/);
   });
 
   it("refuses on amount inequality, as the structured path does", () => {

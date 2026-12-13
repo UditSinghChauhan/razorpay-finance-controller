@@ -11,6 +11,7 @@ import {
 import {
   EPSILON_BPS,
   anchor,
+  anchorEventBody,
   buildSeam,
   decompose,
   evaluate,
@@ -55,6 +56,7 @@ import {
   R1OutputSchema,
   R1_SYSTEM_PROMPT_ID,
   adjudicate,
+  answeringProvider,
   groundR1,
   type LlmCall,
   type LlmProvider,
@@ -68,6 +70,7 @@ import {
   hashCanonical,
   journalFor,
   openWriteState,
+  postAnchorEvent,
   postProbeEvent,
   postValidatedDecision,
   projectByDecisionState,
@@ -1112,6 +1115,7 @@ async function narrationUtrs(
   sorted: readonly Observation[],
   narrations: ReadonlyMap<string, string>,
   calls: LlmCall[],
+  answeredBy?: Map<string, LlmCall>,
 ): Promise<Map<string, readonly string[]>> {
   const out = new Map<string, readonly string[]>();
   for (const o of sorted) {
@@ -1131,6 +1135,8 @@ async function narrationUtrs(
     });
     calls.push(...r1.calls);
     out.set(o.obs_id, r1.value?.utr_candidates ?? []);
+    const answer = r1.calls.at(-1);
+    if (r1.value !== null && answer !== undefined) answeredBy?.set(o.obs_id, answer);
   }
   return out;
 }
@@ -1204,7 +1210,7 @@ async function runAssayComposed(
   const entityIds = new Set<string>(sorted.map((o) => entityIdOf(o)));
   // SE5's R* runs through DATA_MODEL.md §12's identifier relation (spec 1.4.14,
   // M28): "the observation whose `payload.entity_id` equals that entity_id" --
-  // a recon_line, the only kind carrying the field (M66).
+  // a recon_line, the only kind carrying the field (M67).
   const observationIdForEntityId = identifierRelation(sorted);
   const memberPool = sorted.filter((o): o is Member => isMember(o));
   const memberById = new Map<ObservationId, Member>(memberPool.map((m) => [m.obs_id, m]));
@@ -1226,10 +1232,11 @@ async function runAssayComposed(
   // Every model call the run makes, in the order made (M65): R1's here, R3's
   // from the probe loop below.
   const llmCalls: LlmCall[] = [];
+  const r1AnsweredBy = new Map<string, LlmCall>();
   const utrsByBankLine =
     options.narrations === undefined
       ? new Map<string, readonly string[]>()
-      : await narrationUtrs(provider, runId, sorted, options.narrations, llmCalls);
+      : await narrationUtrs(provider, runId, sorted, options.narrations, llmCalls, r1AnsweredBy);
   const anchors = anchor(sorted, utrsByBankLine);
   // Metric 18's attribution: a decision carried quarantined text when its own
   // observation is a bank line whose narration R1 read, or a settlement S1
@@ -1405,6 +1412,33 @@ async function runAssayComposed(
   // nothing: `apps/cli`'s own commands own `ARCHITECTURE.md §8`'s database.
   const store: LedgerStore = { commit: (): void => undefined };
   let writeState: LedgerWriteState = openWriteState(createChain(genesis, runId));
+
+  // M67's ANCHOR events first: S1 ran before S2-S4, and each records an AN2
+  // link whose key R1 read out of the bank line's narration, with that call's
+  // §19 provenance on its actor. A link no answered call stands behind (an
+  // empty reading) cannot exist, so every one found here has an answer.
+  for (const link of anchors.links) {
+    const answer = link.anchor === "AN2" ? r1AnsweredBy.get(link.target_obs_id) : undefined;
+    if (answer === undefined) continue;
+    writeState = postAnchorEvent(
+      writeState,
+      anchorEventBody(link, utrsByBankLine.get(link.target_obs_id) ?? []),
+      {
+        evt_id: idFor("evt_", `anchor/${link.target_obs_id}`) as EventId,
+        ts: byObsId.get(link.target_obs_id)?.ingested_at ?? periodTo,
+        actor: Object.freeze({
+          type: "llm",
+          component: "llm.r1_parse_narration",
+          engine_commit: SPEC_VERSION,
+          llm_provider: answeringProvider(answer, provider),
+          model_id: answer.model_id,
+          prompt_hash: answer.system_prompt_hash as Sha256,
+          llm_call_id: answer.llm_call_id,
+        }),
+      },
+      store,
+    ).state;
+  }
 
   // §6.2's PROBE events, each BEFORE the decision it informed: every probe ran
   // while S4 was still deciding, and no decision is posted until the solving
@@ -1860,7 +1894,7 @@ function targetEntityId(
  * relation runs over `recon_line`s and nothing else, and it is one-to-one on a
  * conforming dataset (M28: no operator emits a `recon_line` twice).
  *
- * **Before register row M66 this was `entityIdOf` over EVERY observation.** A
+ * **Before register row M67 this was `entityIdOf` over EVERY observation.** A
  * `pay_…` id is also the business identifier of its `payment` row, and a
  * `rfnd_…` id of its `refund` row, so the map kept whichever of the two sorted
  * last by `obs_id` — a content digest. Where that was the `payment` row, `R*`

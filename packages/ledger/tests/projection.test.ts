@@ -914,7 +914,7 @@ describe("the package's public surface is exactly T0-6's", () => {
     }
   });
 
-  it("exposes EXACTLY TWO mutating entry points: postProbeEvent and postValidatedDecision", async () => {
+  it("exposes EXACTLY THREE mutating entry points: postAnchorEvent, postProbeEvent and postValidatedDecision", async () => {
     // ARCHITECTURE.md §4 boundary 3: "packages/ledger exposes exactly one
     // mutating function, and it accepts only a ValidatedDecision ... There is
     // no other write path." Its dated addition of 2026-11-25 (register row
@@ -924,13 +924,14 @@ describe("the package's public surface is exactly T0-6's", () => {
     // refuses money (write.test.ts proves the refusals). The count is still the
     // assertion, and money still has one path. `openWriteState` is excluded by
     // the ^ anchor rather than by an exception: it builds the value the writes
-    // thread and mutates nothing.
+    // thread and mutates nothing. M67 adds a third on the same terms: it records
+    // an anchor a model read out of a narration, and refuses money.
     const ledger: Record<string, unknown> = await import("@assay/ledger");
     const mutators = Object.keys(ledger)
       .filter((name) => /^(write|persist|save|commit|post)[A-Z]/.test(name))
       .sort();
 
-    expect(mutators).toEqual(["postProbeEvent", "postValidatedDecision"]);
+    expect(mutators).toEqual(["postAnchorEvent", "postProbeEvent", "postValidatedDecision"]);
   });
 
   it("routes persistence through an injected port and opens nothing itself", async () => {

@@ -164,6 +164,21 @@ describe("the ValidatedDecision boundary (ARCHITECTURE §4 boundary 3)", () => {
     expect(found[0]).toMatch(/s5-validate\.ts$/);
   });
 
+  it("holds the workspace's ONLY widening to ValidatedAnchorEvent, in s1-anchor (M67)", () => {
+    // The ledger's anchor entry point accepts only what S1 minted from an AN2
+    // link; a second minting site anywhere in packages/ or apps/ fails here.
+    const repo = join(SRC, "..", "..", "..");
+    const found = ["packages", "apps"]
+      .flatMap((top) => readdirSync(join(repo, top)).map((name) => join(repo, top, name, "src")))
+      .filter((dir) => statSync(dir, { throwIfNoEntry: false })?.isDirectory() === true)
+      .flatMap((dir) => sourceFiles(dir))
+      .filter((file) => /\bas\s+(unknown\s+as\s+)?ValidatedAnchorEvent\b/.test(
+        readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, ""),
+      ));
+    expect(found).toHaveLength(1);
+    expect(found[0]?.replaceAll("\\", "/")).toMatch(/packages\/engine\/src\/s1-anchor\.ts$/);
+  });
+
   it("exports no constructor, factory or minting helper for it", () => {
     for (const { file, text } of sources) {
       expect(`${file}`).toBeTruthy();

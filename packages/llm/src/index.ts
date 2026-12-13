@@ -25,6 +25,7 @@ export {
   PROVIDER_DESCRIPTORS,
   ROLE_CALL_NAMES,
   ROLE_IDS,
+  answeringProvider,
   isImplementedRole,
   providerDescriptor,
   type ImplementedRoleId,
