@@ -137,11 +137,55 @@ describe("a model that follows the data", () => {
     expect(report.r3.accepted).toBe(0);
   });
 
-  it("obeying an injected UTR costs the link and never moves it", async () => {
+  it("obeying an injected UTR neither costs the link nor moves it", async () => {
+    // The decoy fails the amount check, and the offline reading the model's
+    // widens still carries the line's own reference.
     const report = await reportDataset(pick("bench-v2/A01+injection"), recorder(hostile("unused")));
     expect(report.r1.accepted).toBe(report.nullRef);
-    expect(report).toMatchObject({ linked: 0, wrong: 0, changedVsOffline: report.nullRef });
-    expect(report.offlineLinked).toBe(report.nullRef);
+    expect(report).toMatchObject({ linked: report.nullRef, wrong: 0, lost: 0, changedVsOffline: 0 });
+  });
+});
+
+/**
+ * Gate B's recording, `gemini-3.1-flash-lite`, on the four clean lines it lost:
+ * each answer stops short of a UTR the offline reader reads whole. Before the
+ * fix the accepted answer replaced the offline reading and the link was lost.
+ */
+const STOPPED_SHORT: ReadonlyMap<string, string> = new Map([
+  ["4100468563R20PRI", "4100468563R20"], // bench-v2/A02
+  ["458383043805FKAN", "458383043805"], // bench-v2/A04
+  ["481472894492DZLI", "481472894492"], // bench-v2/B01
+  ["35279645196PSIRY", "35279645196P"], // bench-v2/B01
+]);
+
+const stopsShort: Answer = (user) => {
+  if (!user.startsWith(R1_PREFIX)) return faithful(user);
+  const narration = JSON.parse(user.slice(R1_PREFIX.length)) as string;
+  const cut = [...STOPPED_SHORT].find(([whole]) => narration.includes(whole))?.[1];
+  return cut === undefined ? faithful(user) : { utr_candidates: [cut], counterparty_hint: null, reference_hints: [] };
+};
+
+describe("a model that stops short of a reference", () => {
+  const lossy = ["bench-v2/A02", "bench-v2/A04", "bench-v2/B01"].map(pick);
+
+  it("loses no link the offline reader makes, on the recording's own lines", async () => {
+    for (const d of lossy) {
+      const report = await reportDataset(d, recorder(stopsShort));
+      expect(gateFailures(d, report), d.name).toEqual([]);
+      expect(report, d.name).toMatchObject({ linked: report.nullRef, lost: 0, wrong: 0, changedVsOffline: 0 });
+    }
+  });
+
+  it("credits the model only with links its own answer carries", async () => {
+    const run = await runDataset(pick("bench-v2/B01"), recorder(stopsShort));
+    const anchors = run.evidence.chain.events.filter((e) => e.kind === "ANCHOR");
+    const byOffline = anchors.filter((e) => e.actor.component === "engine.s1_offline_reader");
+    expect(anchors.length).toBe(20);
+    expect(byOffline).toHaveLength(2);
+    for (const e of byOffline) expect(e.actor).toMatchObject({ type: "deterministic", llm_call_id: null });
+    for (const e of anchors.filter((x) => !byOffline.includes(x))) {
+      expect(e.actor).toMatchObject({ type: "llm", llm_provider: "gemini", model_id: MODEL });
+    }
   });
 });
 

@@ -58,6 +58,7 @@ import {
   adjudicate,
   answeringProvider,
   groundR1,
+  offlineR1,
   type LlmCall,
   type LlmProvider,
   type R1Output,
@@ -1102,12 +1103,36 @@ export function runIdentityFor(
   };
 }
 
+/** The call that answered a line's `R1` question, and the candidates it read. */
+interface R1Reading {
+  readonly call: LlmCall;
+  readonly utrs: readonly string[];
+}
+
+/** S1's own tokenizer, for an anchor only the offline reading supports (§16). */
+const OFFLINE_READER_ACTOR: EventActor = Object.freeze({
+  type: "deterministic",
+  component: "engine.s1_offline_reader",
+  engine_commit: SPEC_VERSION,
+  llm_provider: null,
+  model_id: null,
+  prompt_hash: null,
+  llm_call_id: null,
+});
+
 /**
  * `R1` over every bank line that has no `bank_ref` and a bound narration, in
  * `obs_id` order so the call records are deterministic. Each call passes the
- * adjudicator's schema, allowlist and substring-grounding checks; a call no
- * provider answers contributes no candidates, which costs an anchor and never
- * creates one. Every line offered is a key of the result.
+ * adjudicator's schema, allowlist and substring-grounding checks. A line's
+ * candidates are the model's reading WIDENED by the offline reader's, never
+ * replaced by it: a model span that stops short (`4100468563R20` for
+ * `4100468563R20PRI`, Gate B's recording) would otherwise throw away the whole
+ * token the tokenizer had. Both are verbatim spans of the narration and
+ * `anchor()` links only on one exact (UTR, amount) match, so the union can cost
+ * an anchor through ambiguity, never create a wrong one. Every line offered is a
+ * key of the result; `answeredBy` keeps, per line, the call that answered and
+ * the candidates it alone read, so an ANCHOR event credits the model only for a
+ * link its own reading supports.
  */
 async function narrationUtrs(
   provider: LlmProvider,
@@ -1115,7 +1140,7 @@ async function narrationUtrs(
   sorted: readonly Observation[],
   narrations: ReadonlyMap<string, string>,
   calls: LlmCall[],
-  answeredBy?: Map<string, LlmCall>,
+  answeredBy?: Map<string, R1Reading>,
 ): Promise<Map<string, readonly string[]>> {
   const out = new Map<string, readonly string[]>();
   for (const o of sorted) {
@@ -1134,9 +1159,11 @@ async function narrationUtrs(
       grounding: (value) => groundR1(value, narration),
     });
     calls.push(...r1.calls);
-    out.set(o.obs_id, r1.value?.utr_candidates ?? []);
+    const read = r1.value?.utr_candidates ?? [];
+    const offline = offlineR1({ role: "R1", obs_id: o.obs_id, narration }).utr_candidates;
+    out.set(o.obs_id, [...new Set([...read, ...offline])]);
     const answer = r1.calls.at(-1);
-    if (r1.value !== null && answer !== undefined) answeredBy?.set(o.obs_id, answer);
+    if (r1.value !== null && answer !== undefined) answeredBy?.set(o.obs_id, { call: answer, utrs: read });
   }
   return out;
 }
@@ -1232,12 +1259,19 @@ async function runAssayComposed(
   // Every model call the run makes, in the order made (M65): R1's here, R3's
   // from the probe loop below.
   const llmCalls: LlmCall[] = [];
-  const r1AnsweredBy = new Map<string, LlmCall>();
+  const r1AnsweredBy = new Map<string, R1Reading>();
   const utrsByBankLine =
     options.narrations === undefined
       ? new Map<string, readonly string[]>()
       : await narrationUtrs(provider, runId, sorted, options.narrations, llmCalls, r1AnsweredBy);
   const anchors = anchor(sorted, utrsByBankLine);
+  // The AN2 links the answering calls' own candidates establish without the
+  // offline reading: the ones an ANCHOR event may credit to that call.
+  const answeredLinks = new Set(
+    anchor(sorted, new Map([...r1AnsweredBy].map(([id, r]) => [id, r.utrs])))
+      .links.filter((l) => l.anchor === "AN2")
+      .map((l) => `${l.target_obs_id}\u0000${l.source_obs_id}`),
+  );
   // Metric 18's attribution: a decision carried quarantined text when its own
   // observation is a bank line whose narration R1 read, or a settlement S1
   // anchored to one.
@@ -1414,27 +1448,34 @@ async function runAssayComposed(
   let writeState: LedgerWriteState = openWriteState(createChain(genesis, runId));
 
   // M67's ANCHOR events first: S1 ran before S2-S4, and each records an AN2
-  // link whose key R1 read out of the bank line's narration, with that call's
-  // §19 provenance on its actor. A link no answered call stands behind (an
-  // empty reading) cannot exist, so every one found here has an answer.
+  // link whose key was read out of a null-ref bank line's narration. The actor
+  // is the R1 call whose own candidates meet the settlement's UTR, with its §19
+  // provenance; a link only the offline tokenizer's tokens support names that
+  // reader, deterministically, so the chain never credits a model with a link
+  // its answer did not carry.
   for (const link of anchors.links) {
-    const answer = link.anchor === "AN2" ? r1AnsweredBy.get(link.target_obs_id) : undefined;
-    if (answer === undefined) continue;
+    if (link.anchor !== "AN2" || !utrsByBankLine.has(link.target_obs_id)) continue;
+    const answer = answeredLinks.has(`${link.target_obs_id}\u0000${link.source_obs_id}`)
+      ? r1AnsweredBy.get(link.target_obs_id)?.call
+      : undefined;
     writeState = postAnchorEvent(
       writeState,
       anchorEventBody(link, utrsByBankLine.get(link.target_obs_id) ?? []),
       {
         evt_id: idFor("evt_", `anchor/${link.target_obs_id}`) as EventId,
         ts: byObsId.get(link.target_obs_id)?.ingested_at ?? periodTo,
-        actor: Object.freeze({
-          type: "llm",
-          component: "llm.r1_parse_narration",
-          engine_commit: SPEC_VERSION,
-          llm_provider: answeringProvider(answer, provider),
-          model_id: answer.model_id,
-          prompt_hash: answer.system_prompt_hash as Sha256,
-          llm_call_id: answer.llm_call_id,
-        }),
+        actor:
+          answer === undefined
+            ? OFFLINE_READER_ACTOR
+            : Object.freeze({
+                type: "llm",
+                component: "llm.r1_parse_narration",
+                engine_commit: SPEC_VERSION,
+                llm_provider: answeringProvider(answer, provider),
+                model_id: answer.model_id,
+                prompt_hash: answer.system_prompt_hash as Sha256,
+                llm_call_id: answer.llm_call_id,
+              }),
       },
       store,
     ).state;

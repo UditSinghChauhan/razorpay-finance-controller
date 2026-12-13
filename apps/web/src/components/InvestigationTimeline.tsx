@@ -14,8 +14,8 @@ import { formatCount, stateBadge } from "../lib/format.js";
 /** Who took the step, in a reader's words. */
 function whoRead(step: InvestigationStep): string {
   const provider = step.actor.llm_provider;
+  if (provider === "offline" || step.actor.component === "engine.s1_offline_reader") return "Offline reader (no model)";
   if (step.actor.type !== "llm") return "Engine";
-  if (provider === "offline") return "Offline reader (no model)";
   return step.actor.model_id ?? provider ?? "model";
 }
 
