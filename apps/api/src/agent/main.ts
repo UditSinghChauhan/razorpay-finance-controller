@@ -37,18 +37,17 @@ const out = (line: string): void => {
 };
 
 function row(r: DatasetReport, failures: readonly string[]): string {
-  const calls = (t: DatasetReport["r1"]): string =>
+  const calls = (t: DatasetReport["r3"]): string =>
     t.calls === 0 ? "-" : `${String(t.accepted)}/${String(t.calls)}`;
   const links =
     r.nullRef === 0
       ? "-"
-      : `${String(r.linked)}/${String(r.nullRef)} (offline ${String(r.offlineLinked)})` +
+      : `${String(r.linked)}/${String(r.nullRef)}` +
         (r.wrong === null ? "" : `, wrong ${String(r.wrong)}`);
   return [
     r.name.padEnd(26),
-    `R1 ${calls(r.r1)}`.padEnd(10),
     `R3 ${calls(r.r3)}`.padEnd(8),
-    `linked ${links}`.padEnd(38),
+    `linked ${links}`.padEnd(26),
     `changed vs offline ${String(r.changedVsOffline)}`.padEnd(22),
     failures.length === 0 ? "pass" : `FAIL: ${failures.join("; ")}`,
   ].join(" ");
@@ -56,8 +55,8 @@ function row(r: DatasetReport, failures: readonly string[]): string {
 
 /** Prints one row per dataset and returns how many fail Gate B. */
 async function report(provider: LlmProvider): Promise<number> {
-  out("R1, R3: calls the model answered / calls made. linked: bank lines with no reference put with a settlement.");
-  out("Gate B: no wrong link, none the offline arm links lost, and on +messy every narrated line linked by the engine with no model call.");
+  out("R3: probe proposals the model answered / calls made. linked: bank lines with no reference the engine put with a settlement.");
+  out("Gate B: no wrong link on any dataset, and on +messy every narrated line linked by the engine; no model reads a narration.");
   let failed = 0;
   for (const dataset of recordedDatasets(ROOT)) {
     const r = await reportDataset(dataset, provider);

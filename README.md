@@ -669,26 +669,27 @@ so a `.env` that did not reach the server is visible before any request is made.
 
 ### The model inside the run loop
 
-Two roles inside the run can go to the model selected in `.env`: `R1` reads a
-bank narration the engine could not read itself, and `R3` picks the next probe
-on an ambiguous case. Neither decides anything: `R1`'s candidates must appear
-verbatim in the narration and anchor only when they name one real settlement of
-the line's amount, and `R3`'s probe must name an id the case offers. The answers
-are recorded once and committed under `fixtures/agent-recording/` (its
+One role inside the run goes to the model selected in `.env`: `R3` picks the
+next probe on an ambiguous case. It decides nothing: the probe must name an id
+the case offers, and the engine re-decides on what it returns, so the model can
+change which question is asked but never a reconciled result. The answers are
+recorded once and committed under `fixtures/agent-recording/` (its
 `manifest.json` names the model and hashes the prompts), so CI and everyone else
 replay them with no key.
 
 Reading a reference out of a narration turned out not to need a model. S1
 searches the narration for a known settlement UTR of the line's amount, with
-separators and case ignored, so a reference split, spaced or glued to a label
-(`NEFT-7909164-696BKC7ST-…`, `NEFTCR…RZPSETL`) links with no model call. On
-Gate B's first recording `gemini-3.1-flash-lite` recovered 9 of 30 such lines;
-the search links all 63 messy lines with none wrong, and no answer that must be
-verbatim and exact could ever beat it. `R1` is asked only about a line the
-search leaves unlinked.
+case ignored, on token boundaries: a reference is a whole token, a run of up to
+six adjacent tokens (`NEFT-7909164-696BKC7ST-…`), or a token with a bank label
+from a closed list glued to its edge (`NEFTCR…RZPSETL`). A known UTR inside an
+unrelated longer id (`ORD9…`, `…77`) never anchors, and two same-amount UTRs in
+one narration abstain. On Gate B's first recording `gemini-3.1-flash-lite`
+recovered 9 of 30 such lines; the search links all 63 messy lines with none
+wrong, so `R1` is no longer asked in the run.
 
-Gate B, fixed in code before any recording: on every dataset nothing is linked
-wrongly and nothing the offline arm links is lost, and on the `+messy` datasets
+Gate B, fixed in code before any recording, measures the engine's own
+recovery, not the original target of the model recovering half of the messy
+lines: on every dataset nothing is linked wrongly, and on the `+messy` datasets
 the engine links every narrated line itself. CI fails on any of those, or on a
 recording made on other prompt text.
 

@@ -2,8 +2,8 @@ import { useInvestigation, type ApiState, type Investigation, type Investigation
 import { formatCount, stateBadge } from "../lib/format.js";
 
 /**
- * The agent's investigation: each narration a model read and each probe, in
- * chain order, from `GET /runs/:id/investigation`.
+ * The agent's investigation: each narration S1 read a reference from and each
+ * probe, in chain order, from `GET /runs/:id/investigation`.
  *
  * Every figure is a passthrough of that response. The narration is untrusted
  * bank text and is rendered as text only. {@link InvestigationTimelineView}
@@ -14,7 +14,7 @@ import { formatCount, stateBadge } from "../lib/format.js";
 /** Who took the step, in a reader's words. */
 function whoRead(step: InvestigationStep): string {
   const provider = step.actor.llm_provider;
-  if (provider === "offline" || step.actor.component === "engine.s1_offline_reader") return "Offline reader (no model)";
+  if (provider === "offline") return "Offline reader (no model)";
   if (step.actor.type !== "llm") return "Engine";
   return step.actor.model_id ?? provider ?? "model";
 }
@@ -45,7 +45,7 @@ function StepRow({ step }: { step: InvestigationStep }): React.ReactElement {
 
 function summary(inv: Investigation): string {
   const { asked, accepted, fallback } = inv.model_calls;
-  if (asked === 0) return `No model was asked; ${formatCount(inv.steps.length)} steps were taken by the offline reader and the engine.`;
+  if (asked === 0) return `No model was asked; ${formatCount(inv.steps.length)} steps were taken by the deterministic engine.`;
   return (
     `The model was asked ${formatCount(asked)} times and ${formatCount(accepted)} answers passed the ` +
     `schema, allowlist and grounding checks; ${formatCount(fallback)} fell back to the offline reader. ` +

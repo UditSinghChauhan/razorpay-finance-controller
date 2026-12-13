@@ -656,15 +656,21 @@ model is wrong or hostile?*
   sufficient. A grounded `R1` candidate is a verbatim substring of the
   narration, and `AN2` matches a candidate exactly against a known settlement
   UTR, so any link a grounded reading makes is a known UTR inside the
-  separator-stripped narration. `S1` now searches for exactly that: a known UTR
-  of at least 12 characters (the IMPS/UPI length, the shortest Indian rail
-  reference) at the line's amount, or an exact read for a shorter one, abstaining
-  when two same-amount UTRs are found. On every narrated `bench-v2` set,
+  separator-stripped narration. `S1` now searches for exactly that, on token
+  boundaries: a known UTR of the line's amount that is a whole token, a run of
+  up to six adjacent tokens, or a token with a bank label from a closed list
+  (`UTR`, `NEFTCR`, `NEFT`, `IMPS`, `RTGS`, `UPI`; `RZPSETL`) stripped from its
+  edges, abstaining when two same-amount UTRs are found. The joined and labelled
+  forms need at least 12 characters (the IMPS/UPI length); a shorter UTR anchors
+  only as a whole token. A UTR inside an unrelated longer id never anchors, which
+  a substring search allowed and a grounded `R1` span could exploit. On every narrated `bench-v2` set,
   messy and injected included, it links every null-ref line with none wrong
   and no model call, where `gemini-3.1-flash-lite` recovered 9 of 30 messy
-  lines on the first recording. `R1` is asked only about a line the search
-  leaves unlinked; such an anchor's actor is the `deterministic`
-  `engine.s1_offline_reader`.
+  lines on the first recording. `R1` is no longer asked in the run, so no model
+  answer reaches `anchor()`; an anchor's actor is the `deterministic`
+  `engine.s1_anchor`. One residual case is inherent to reading narrations: if a
+  line's own reference is unreadable and its narration names a different
+  settlement of the same amount, the anchor is wrong.
 
 ### R2 · `classify_exception`
 

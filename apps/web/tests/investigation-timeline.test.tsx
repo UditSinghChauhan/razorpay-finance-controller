@@ -62,14 +62,14 @@ describe("the investigation timeline", () => {
     expect(html).toContain("No model was asked");
   });
 
-  it("names the offline reader when a model ran but only its tokens carried the link", () => {
-    const reader = step({
-      actor: { ...actor("gemini", "x"), type: "deterministic", component: "engine.s1_offline_reader", llm_provider: null, model_id: null, prompt_hash: null, llm_call_id: null },
+  it("names the engine for an anchor S1 read with no model", () => {
+    const engine = step({
+      actor: { ...actor("gemini", "x"), type: "deterministic", component: "engine.s1_anchor", llm_provider: null, model_id: null, prompt_hash: null, llm_call_id: null },
       call: null,
     });
-    const html = renderToStaticMarkup(<InvestigationTimelineView state={ready(inv([step(), reader], 2))} />);
-    expect(html.match(/Offline reader \(no model\)/g)).toHaveLength(1);
-    expect(html).toContain("gemini-3.1-flash-lite");
+    const html = renderToStaticMarkup(<InvestigationTimelineView state={ready(inv([engine], 0))} />);
+    expect(html).toContain(">Engine<");
+    expect(html).toContain("taken by the deterministic engine");
   });
 
   it("renders nothing for a run that took no investigation step", () => {

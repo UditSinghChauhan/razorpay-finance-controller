@@ -53,15 +53,8 @@ import type {
   ScoredLlmMode,
 } from "@assay/eval";
 import {
-  R1OutputSchema,
-  R1_SYSTEM_PROMPT_ID,
-  adjudicate,
-  answeringProvider,
-  groundR1,
-  offlineR1,
   type LlmCall,
   type LlmProvider,
-  type R1Output,
   type R3CertificateSummary,
 } from "@assay/llm";
 import {
@@ -1103,16 +1096,10 @@ export function runIdentityFor(
   };
 }
 
-/** The call that answered a line's `R1` question, and the candidates it read. */
-interface R1Reading {
-  readonly call: LlmCall;
-  readonly utrs: readonly string[];
-}
-
-/** S1's own tokenizer, for an anchor only the offline reading supports (§16). */
-const OFFLINE_READER_ACTOR: EventActor = Object.freeze({
+/** An ANCHOR event's actor: S1 itself, which read the reference (§16). */
+const S1_ANCHOR_ACTOR: EventActor = Object.freeze({
   type: "deterministic",
-  component: "engine.s1_offline_reader",
+  component: "engine.s1_anchor",
   engine_commit: SPEC_VERSION,
   llm_provider: null,
   model_id: null,
@@ -1121,90 +1108,47 @@ const OFFLINE_READER_ACTOR: EventActor = Object.freeze({
 });
 
 /**
- * What S1 reads out of every bank line that has no `bank_ref` and a bound
- * narration. The engine reads first: it is handed the narration with the offline
- * tokenizer's tokens, and `anchor()` searches it for a known settlement UTR of
- * the line's amount
- * (`ARCHITECTURE.md §6` R1: "reporting 'the rule was sufficient here' is a
- * legitimate finding"). Only a line that reading leaves unlinked is put to
- * `R1`, in `obs_id` order so the call records are deterministic, through the
- * adjudicator's schema, allowlist and substring-grounding checks.
- *
- * A model's reading WIDENS the offline one, never replaces it: a span that stops
- * short (`4100468563R20` for `4100468563R20PRI`, Gate B's first recording) would
- * otherwise discard text the engine could read. Every key still has to name a
- * real settlement of the line's amount, so the union can cost an anchor through
- * ambiguity, never create a wrong one. Every line offered is a key of the
- * result; `answeredBy` keeps the call that answered and the candidates it alone
- * read, so an ANCHOR event credits a model only with a link its own reading makes.
+ * The narration of every bank line that has no `bank_ref`, for `anchor()` to
+ * search. No model reads them (dated finding, `ARCHITECTURE.md §6` R1): a
+ * grounded `R1` answer is a span of the narration, and S1 already finds every
+ * UTR the narration names on token boundaries. A span cut from inside a longer
+ * identifier is the one thing a model could add, and that is exactly the false
+ * anchor S1 refuses.
  */
-async function narrationUtrs(
-  provider: LlmProvider,
-  runId: RunId,
+function nullRefNarrations(
   sorted: readonly Observation[],
   narrations: ReadonlyMap<string, string>,
-  calls: LlmCall[],
-  answeredBy?: Map<string, R1Reading>,
-): Promise<Map<string, readonly string[]>> {
-  const out = new Map<string, readonly string[]>();
+): Map<string, string> {
+  const out = new Map<string, string>();
   for (const o of sorted) {
     if (o.kind !== "bank_line" || o.payload.bank_ref !== null) continue;
     const narration = narrations.get(o.obs_id);
-    if (narration === undefined) continue;
-    // The narration itself is what anchor() searches; the tokenizer's tokens
-    // add the exact matches it makes on references too short to search for.
-    const tokens = offlineR1({ role: "R1", obs_id: o.obs_id, narration }).utr_candidates;
-    out.set(o.obs_id, [...new Set([narration, ...tokens])]);
-  }
-  const linked = new Set(anchor(sorted, out).links.map((l) => l.target_obs_id as string));
-  for (const [obsId, offline] of out) {
-    if (linked.has(obsId)) continue;
-    const narration = narrations.get(obsId) ?? "";
-    const r1 = await adjudicate<R1Output>(provider, {
-      runId,
-      request: {
-        role: "R1",
-        schema: R1OutputSchema,
-        systemPromptId: R1_SYSTEM_PROMPT_ID,
-        input: { role: "R1", obs_id: obsId, narration },
-        idAllowlist: [],
-      },
-      grounding: (value) => groundR1(value, narration),
-    });
-    calls.push(...r1.calls);
-    const read = r1.value?.utr_candidates ?? [];
-    out.set(obsId, [...new Set([...read, ...offline])]);
-    const answer = r1.calls.at(-1);
-    if (r1.value !== null && answer !== undefined) answeredBy?.set(obsId, { call: answer, utrs: read });
+    if (narration !== undefined) out.set(o.obs_id, narration);
   }
   return out;
 }
 
 /**
  * Each narrated null-ref bank line -> the `settlement_id` S1 anchored it to
- * through R1's candidates, or `null`. The run's own S1 view, recomputed for a
- * report: the same `narrationUtrs` and `anchor()` the run composes, so with a
- * replaying `provider` it is the run's answer, call for call. Call records are
- * discarded; `runId` names them and is not in the cache key.
+ * from its narration, or `null`: the run's own S1 view, recomputed for a
+ * report with the same `anchor()` the run composes.
  */
-export async function narrationAnchors(
-  provider: LlmProvider,
-  runId: RunId,
+export function narrationAnchors(
   observations: readonly Observation[],
   narrations: ReadonlyMap<string, string>,
-): Promise<ReadonlyMap<string, string | null>> {
+): ReadonlyMap<string, string | null> {
   const sorted = [...observations].sort((a, b) => compare(a.obs_id, b.obs_id));
-  const utrs = await narrationUtrs(provider, runId, sorted, narrations, []);
+  const texts = nullRefNarrations(sorted, narrations);
   const byObsId = new Map(sorted.map((o) => [o.obs_id as string, o]));
   const linked = new Map<string, string>();
-  for (const link of anchor(sorted, utrs).links) {
+  for (const link of anchor(sorted, texts).links) {
     const settlement = byObsId.get(link.source_obs_id);
     if (link.anchor === "AN2" && settlement?.kind === "settlement") {
       linked.set(link.target_obs_id, settlement.payload.id);
     }
   }
   const out = new Map<string, string | null>();
-  for (const id of utrs.keys()) {
+  for (const id of texts.keys()) {
     const line = byObsId.get(id);
     if (line?.kind === "bank_line") out.set(line.payload.bank_line_id, linked.get(id) ?? null);
   }
@@ -1267,29 +1211,19 @@ async function runAssayComposed(
     config_hash: configHash,
   } = runIdentityFor(sorted, config);
 
-  // --- R1, S1, and the S1 -> S2 seam -------------------------------------
-  // Every model call the run makes, in the order made (M65): R1's here, R3's
-  // from the probe loop below.
+  // --- S1, and the S1 -> S2 seam ----------------------------------------
+  // Every model call the run makes, in the order made (M65): R3's, from the
+  // probe loop below.
   const llmCalls: LlmCall[] = [];
-  const r1AnsweredBy = new Map<string, R1Reading>();
-  const utrsByBankLine =
-    options.narrations === undefined
-      ? new Map<string, readonly string[]>()
-      : await narrationUtrs(provider, runId, sorted, options.narrations, llmCalls, r1AnsweredBy);
-  const anchors = anchor(sorted, utrsByBankLine);
-  // The AN2 links the answering calls' own candidates establish without the
-  // offline reading: the ones an ANCHOR event may credit to that call.
-  const answeredLinks = new Set(
-    anchor(sorted, new Map([...r1AnsweredBy].map(([id, r]) => [id, r.utrs])))
-      .links.filter((l) => l.anchor === "AN2")
-      .map((l) => `${l.target_obs_id}\u0000${l.source_obs_id}`),
-  );
+  const narrationsByBankLine =
+    options.narrations === undefined ? new Map<string, string>() : nullRefNarrations(sorted, options.narrations);
+  const anchors = anchor(sorted, narrationsByBankLine);
   // Metric 18's attribution: a decision carried quarantined text when its own
-  // observation is a bank line whose narration R1 read, or a settlement S1
+  // observation is a bank line whose narration S1 read, or a settlement S1
   // anchored to one.
-  const carriedText = new Set<string>(utrsByBankLine.keys());
+  const carriedText = new Set<string>(narrationsByBankLine.keys());
   for (const link of anchors.links) {
-    if (link.anchor === "AN2" && utrsByBankLine.has(link.target_obs_id)) {
+    if (link.anchor === "AN2" && narrationsByBankLine.has(link.target_obs_id)) {
       carriedText.add(link.source_obs_id);
     }
   }
@@ -1460,34 +1394,17 @@ async function runAssayComposed(
   let writeState: LedgerWriteState = openWriteState(createChain(genesis, runId));
 
   // M67's ANCHOR events first: S1 ran before S2-S4, and each records an AN2
-  // link whose key was read out of a null-ref bank line's narration. The actor
-  // is the R1 call whose own candidates meet the settlement's UTR, with its §19
-  // provenance; a link only the offline tokenizer's tokens support names that
-  // reader, deterministically, so the chain never credits a model with a link
-  // its answer did not carry.
+  // link whose key S1 read out of a null-ref bank line's narration.
   for (const link of anchors.links) {
-    if (link.anchor !== "AN2" || !utrsByBankLine.has(link.target_obs_id)) continue;
-    const answer = answeredLinks.has(`${link.target_obs_id}\u0000${link.source_obs_id}`)
-      ? r1AnsweredBy.get(link.target_obs_id)?.call
-      : undefined;
+    const narration = narrationsByBankLine.get(link.target_obs_id);
+    if (link.anchor !== "AN2" || narration === undefined) continue;
     writeState = postAnchorEvent(
       writeState,
-      anchorEventBody(link, utrsByBankLine.get(link.target_obs_id) ?? []),
+      anchorEventBody(link, narration),
       {
         evt_id: idFor("evt_", `anchor/${link.target_obs_id}`) as EventId,
         ts: byObsId.get(link.target_obs_id)?.ingested_at ?? periodTo,
-        actor:
-          answer === undefined
-            ? OFFLINE_READER_ACTOR
-            : Object.freeze({
-                type: "llm",
-                component: "llm.r1_parse_narration",
-                engine_commit: SPEC_VERSION,
-                llm_provider: answeringProvider(answer, provider),
-                model_id: answer.model_id,
-                prompt_hash: answer.system_prompt_hash as Sha256,
-                llm_call_id: answer.llm_call_id,
-              }),
+        actor: S1_ANCHOR_ACTOR,
       },
       store,
     ).state;

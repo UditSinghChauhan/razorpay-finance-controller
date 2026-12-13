@@ -1,8 +1,7 @@
 import type { Observation } from "@assay/domain";
 import type { RunConfig } from "@assay/eval";
-import type { RunId } from "@assay/ledger";
 import { BENCH_V2_FAMILY_IDS, DECLARED_SEEDS, Prng, generateFamily } from "@assay/generator";
-import { offlineProvider, replayProvider, type LlmCall, type LlmProvider } from "@assay/llm";
+import { replayProvider, type LlmCall, type LlmProvider } from "@assay/llm";
 
 import { narrationAnchors, runAssayComposedFull, type AssayRunResult } from "./agents/index.js";
 import { loadNarrations } from "./artifacts/narrations.js";
@@ -216,16 +215,13 @@ export interface CallTally {
 export interface DatasetReport {
   readonly name: string;
   readonly root: string;
-  readonly r1: CallTally;
+  /** `R3`'s probe proposals: the one role a run asks the model. */
   readonly r3: CallTally;
   /** Bank lines with no `bank_ref` and a narration. */
   readonly nullRef: number;
   /** Of those, how many S1 anchored to a settlement, and how many to the wrong one. */
   readonly linked: number;
   readonly wrong: number | null;
-  readonly offlineLinked: number;
-  /** Lines the offline reader links that this run does not. */
-  readonly lost: number;
   /** Observations whose final state differs from the offline arm's. */
   readonly changedVsOffline: number;
 }
@@ -251,11 +247,7 @@ export async function reportDataset(
   const run = await runDataset(dataset, provider);
   const offline = await runDataset(dataset);
 
-  const narrations = dataset.narrations ?? new Map<string, string>();
-  const anchorsWith = (p: LlmProvider) =>
-    narrationAnchors(p, "run_report" as RunId, dataset.observations, narrations);
-  const links = await anchorsWith(provider);
-  const offlineLinks = await anchorsWith(offlineProvider());
+  const links = narrationAnchors(dataset.observations, dataset.narrations ?? new Map<string, string>());
   const linked = [...links.values()].filter((s) => s !== null).length;
   const wrong =
     dataset.truth === undefined
@@ -268,32 +260,27 @@ export async function reportDataset(
   return {
     name: dataset.name,
     root: run.evidence.chain.root_hash,
-    r1: tally(run.evidence.llm_calls, "R1_parse_narration"),
     r3: tally(run.evidence.llm_calls, "R3_propose_probe"),
     nullRef: links.size,
     linked,
     wrong,
-    offlineLinked: [...offlineLinks.values()].filter((s) => s !== null).length,
-    lost: [...offlineLinks].filter(([line, s]) => s !== null && links.get(line) === null).length,
     changedVsOffline: changed,
   };
 }
 
 /**
  * Gate B, fixed in code before the recording it judges: what keeps `report`
- * from passing on `dataset`, one line per reason; empty when it passes. On
- * every dataset nothing is linked wrongly and no line the offline arm links is
- * lost. On a messy one the ENGINE links every narrated null-ref line itself,
- * so the offline arm, which asks no model, links them all: a split, spaced or
- * glued reference is a search for a known UTR, not a reading only a model can
- * do. A dataset with no narrated null-ref line has nothing to judge.
+ * from passing on `dataset`, one line per reason; empty when it passes. It
+ * judges the ENGINE's reading of narrations, which no model touches: on every
+ * dataset nothing is linked wrongly, and on a messy one every narrated null-ref
+ * line is linked, a split, spaced or glued reference being a search for a
+ * known UTR on token boundaries, not a reading only a model can do.
  */
 export function gateFailures(dataset: RecordedDataset, report: DatasetReport): readonly string[] {
   const failures: string[] = [];
   if ((report.wrong ?? 0) > 0) failures.push(`${String(report.wrong)} wrong`);
-  if (report.lost > 0) failures.push(`lost ${String(report.lost)} the offline arm links`);
-  if (dataset.messy === true && report.offlineLinked < report.nullRef) {
-    failures.push(`the engine links ${String(report.offlineLinked)} of ${String(report.nullRef)} messy lines, not all`);
+  if (dataset.messy === true && report.linked < report.nullRef) {
+    failures.push(`the engine links ${String(report.linked)} of ${String(report.nullRef)} messy lines, not all`);
   }
   return failures;
 }

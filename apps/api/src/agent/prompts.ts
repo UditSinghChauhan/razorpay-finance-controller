@@ -19,11 +19,11 @@ import type { PromptTemplate } from "../explain/provider.js";
  * prompt below and the committed recording stops passing until it is recorded
  * again, rather than replaying answers to a prompt nobody sent.
  *
- * Neither role decides anything. `R1`'s candidates reach `anchor()`, which
- * links a bank line only on a unique exact (UTR, amount) match; `R3`'s probe
- * must name an id the case already offers, and the engine re-decides on what
- * it returns. The prompts say so, so the model is not asked to choose what the
- * engine will choose.
+ * The run asks only `R3`: S1 reads a narration itself, on token boundaries,
+ * and no model answer reaches `anchor()`. `R1`'s text stays here because the
+ * committed recording's manifest hashes every prompt. `R3`'s probe must name an
+ * id the case already offers, and the engine re-decides on what it returns, so
+ * the model never chooses what the engine will choose.
  */
 
 const R1_SYSTEM = [

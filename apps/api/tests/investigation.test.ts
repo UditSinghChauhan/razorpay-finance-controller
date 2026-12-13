@@ -43,7 +43,7 @@ describe("the investigation timeline", () => {
     expect(body.steps.map((s) => s.kind)).toEqual(Array(8).fill("ANCHOR"));
     expect(body.steps.map((s) => s.seq)).toEqual([...body.steps.map((s) => s.seq)].sort((a, b) => a - b));
     for (const step of body.steps) {
-      expect(step.actor).toMatchObject({ type: "deterministic", component: "engine.s1_offline_reader" });
+      expect(step.actor).toMatchObject({ type: "deterministic", component: "engine.s1_anchor" });
       expect(step.call).toBeNull();
       expect(step.narration).toEqual(expect.any(String));
       expect(step.subjects.map((x) => x.state)).toEqual(["RECONCILED", "RECONCILED"]);

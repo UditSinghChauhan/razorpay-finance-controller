@@ -115,13 +115,53 @@ export function normalizeUtr(raw: string): string {
 }
 
 /**
- * The shortest settlement UTR S1 searches a narration for, rather than matching
- * a read candidate exactly: twelve, the length of an IMPS or UPI reference
- * number and the shortest of the Indian rails' references (NEFT's is sixteen,
- * RTGS's twenty-two). A shorter one could turn up inside unrelated text by
- * chance, so it anchors only on an exact match.
+ * The shortest settlement UTR S1 finds in a narration in any form but one whole
+ * token: twelve, the length of an IMPS or UPI reference number and the
+ * shortest of the Indian rails' references (NEFT's is sixteen, RTGS's
+ * twenty-two). A shorter one could be assembled from unrelated pieces by
+ * chance, so it anchors only as a token of its own.
  */
 export const NARRATION_SEARCH_MIN_UTR = 12;
+
+/**
+ * The labels a statement glues to a reference (`ARCHITECTURE.md §6`:
+ * `BY TRANSFER-NEFT*UTR…`, `MMT/IMPS/NEFTCR…RZPSETL`). A closed list: an
+ * unknown run touching a UTR is an unrelated identifier that happens to
+ * contain it, never a label.
+ */
+const GLUED_PREFIXES = Object.freeze(["", "UTR", "NEFTCR", "NEFT", "IMPS", "RTGS", "UPI"]);
+const GLUED_SUFFIXES = Object.freeze(["", "RZPSETL"]);
+/** Tokens one split reference can span: a 22-character RTGS UTR spaced in fours. */
+const MAX_SPLIT_TOKENS = 6;
+
+/**
+ * The members of `known` a narration names, on token boundaries. The
+ * narration is split on every character `normalizeUtr` drops; a UTR is named
+ * when it IS a token, or (at {@link NARRATION_SEARCH_MIN_UTR} characters or
+ * more) when a run of adjacent tokens joined, less one label from each list
+ * at its edges, is exactly that UTR. So a reference split by spaces, dashes or
+ * slashes, or glued to a known label, is found; one inside a longer
+ * identifier, with any other character on either side, is not.
+ */
+function utrsNamedIn(narration: string, known: ReadonlySet<string>): ReadonlySet<string> {
+  const tokens = narration.split(/[^0-9A-Za-z]+/).map(normalizeUtr).filter((t) => t !== "");
+  const found = new Set<string>();
+  for (let i = 0; i < tokens.length; i++) {
+    let run = "";
+    for (let j = i; j < Math.min(tokens.length, i + MAX_SPLIT_TOKENS); j++) {
+      run += tokens[j];
+      if (j === i && known.has(run)) found.add(run);
+      for (const prefix of GLUED_PREFIXES) {
+        if (!run.startsWith(prefix)) continue;
+        for (const suffix of GLUED_SUFFIXES) {
+          const core = run.slice(prefix.length, run.length - suffix.length);
+          if (run.endsWith(suffix) && core.length >= NARRATION_SEARCH_MIN_UTR && known.has(core)) found.add(core);
+        }
+      }
+    }
+  }
+  return found;
+}
 
 function isMemberEligible(o: Observation): boolean {
   return (MEMBER_ELIGIBLE_KINDS as readonly string[]).includes(o.kind);
@@ -144,7 +184,7 @@ function sortedIds(ids: Iterable<ObservationId>): ObservationId[] {
  */
 export function anchor(
   observations: readonly Observation[],
-  narrationUtrs: ReadonlyMap<string, readonly string[]> = new Map(),
+  narrations: ReadonlyMap<string, string> = new Map(),
 ): AnchorResult {
   const links: AnchorLink[] = [];
   const rejections: AnchorRejection[] = [];
@@ -215,38 +255,26 @@ export function anchor(
     else bucket.push(s);
   }
 
-  // `ARCHITECTURE.md §5`/`§6` R1: a line with no `bank_ref` keys on the text
-  // read from its narration, and only where that text meets exactly one
-  // settlement key. A candidate meets a settlement of the line's own amount when
-  // it IS that settlement's UTR or, for a UTR of at least
-  // {@link NARRATION_SEARCH_MIN_UTR} characters, CONTAINS it whole once both are
-  // normalized: the deterministic search that reads a reference split
-  // (`NEFT-7909164-696BKC7ST`), spaced or glued to a label
-  // (`NEFTCR…RZPSETL`). Every key still names a real settlement of the same
-  // amount, so a wrong or hostile reading can miss an anchor (or make a line
-  // ambiguous, which abstains), never create one the structured fields would
-  // not support.
-  const settlementsByAmount = new Map<number, string[]>();
+  // `ARCHITECTURE.md §5`/`§6` R1: a line with no `bank_ref` keys on the UTR
+  // its narration names, among the settlements of the line's own amount, and
+  // only when it names exactly one: `utrsNamedIn` reads the split, spaced and
+  // glued shapes on token boundaries, so a UTR buried in an unrelated longer
+  // identifier names nothing. Every key is a real settlement of the same
+  // amount; text can miss an anchor or make a line ambiguous, which abstains,
+  // never create one the structured fields would not support.
+  const utrsByAmount = new Map<number, Set<string>>();
   for (const s of settlements) {
-    const utrs = settlementsByAmount.get(s.payload.amount);
-    if (utrs === undefined) settlementsByAmount.set(s.payload.amount, [normalizeUtr(s.payload.utr)]);
-    else utrs.push(normalizeUtr(s.payload.utr));
+    const utrs = utrsByAmount.get(s.payload.amount);
+    if (utrs === undefined) utrsByAmount.set(s.payload.amount, new Set([normalizeUtr(s.payload.utr)]));
+    else utrs.add(normalizeUtr(s.payload.utr));
   }
   const bankKeyOf = (b: Obs<"bank_line">): string | null => {
     const ref = b.payload.bank_ref;
     if (ref !== null) return keyOf(ref, b.payload.amount);
-    const sameAmount = settlementsByAmount.get(b.payload.amount) ?? [];
-    const keys = new Set<string>();
-    for (const read of narrationUtrs.get(b.obs_id) ?? []) {
-      const text = normalizeUtr(read);
-      for (const utr of sameAmount) {
-        if (utr === text || (utr.length >= NARRATION_SEARCH_MIN_UTR && text.includes(utr))) {
-          keys.add(keyOf(utr, b.payload.amount));
-        }
-      }
-    }
-    const [only, ...rest] = keys;
-    return only !== undefined && rest.length === 0 ? only : null;
+    const narration = narrations.get(b.obs_id);
+    if (narration === undefined) return null;
+    const [only, ...rest] = utrsNamedIn(narration, utrsByAmount.get(b.payload.amount) ?? new Set());
+    return only !== undefined && rest.length === 0 ? keyOf(only, b.payload.amount) : null;
   };
 
   const bankByKey = new Map<string, Obs<"bank_line">[]>();
@@ -369,19 +397,18 @@ export function anchor(
 }
 
 /**
- * The `ANCHOR` event body for an `AN2` link S1 established from the reference
- * candidates a model read out of the bank line's narration (M67).
+ * The `ANCHOR` event body for an `AN2` link S1 established from a bank line's
+ * narration (M67), hashing the narration it was read from.
  *
  * Only an established `AN2` link is accepted: it is the one anchor whose key
  * can come from text, and an `AN1`/`AN3`/`AN4` link rests on structured fields
- * alone. The body moves no money and decides nothing; the caller stamps the
- * actor with the `R1` call the candidates came from.
+ * alone. The body moves no money and decides nothing.
  *
  * @throws Error if `link` is not an `AN2` link
  */
 export function anchorEventBody(
   link: AnchorLink,
-  utrCandidates: readonly string[],
+  narration: string,
 ): ValidatedAnchorEvent {
   if (link.anchor !== "AN2") {
     throw new Error(`anchorEventBody: ${link.anchor} rests on no narration; only an AN2 link is recorded`);
@@ -393,7 +420,7 @@ export function anchorEventBody(
     decision_id: null,
     inputs_hash: hashCanonical({
       link: { ...link },
-      utr_candidates: [...utrCandidates],
+      narration,
     } as unknown as CanonicalValue),
     journal_lines: Object.freeze([]),
     certificate: null,
