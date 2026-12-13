@@ -7,6 +7,7 @@ import {
   SCENARIO_LAB_ANCHOR_ID,
 } from "../components/ControllerPanel.js";
 import { CopyId } from "../components/CopyId.js";
+import { InvestigationTimeline } from "../components/InvestigationTimeline.js";
 import { ApiErrorNotice, useRunGate } from "../components/RunGate.js";
 import { ScenarioPicker } from "../components/ScenarioPicker.js";
 import { useRun } from "../context/RunContext.js";
@@ -18,7 +19,7 @@ import {
   affectedObservationsLabel,
   AUTHORITY_ONE_LINE,
   CONTROLLER_NOT_RUN,
-  ENGINE_MODEL_USE,
+  engineModelUse,
   NO_MODEL_WRITES,
   periodStatusMeaning,
   PRODUCT_AGENTIC,
@@ -30,7 +31,7 @@ import {
   VERIFY_LEDGER_TITLE,
 } from "../lib/copy.js";
 import { formatPaise, formatCount } from "../lib/format.js";
-import { scenarioLabel } from "../lib/scenarios.js";
+import { scenarioFor, scenarioLabel } from "../lib/scenarios.js";
 
 /**
  * Command Center - ASSAY Reconciliation Intelligence.
@@ -429,7 +430,7 @@ export function CommandCenter(): React.ReactElement {
             The explanation provider is a separate, later, optional call and is
             named by the panel that makes it. */}
         <p className="font-body-sm text-muted" style={{ textAlign: "center", maxWidth: 520, lineHeight: 1.6 }}>
-          dataset: {dataset} &middot; {ENGINE_MODEL_USE} No credentials required to run this.
+          dataset: {dataset} &middot; {engineModelUse(scenarioFor(dataset)?.llmProvider ?? "offline")} No credentials required to run this.
         </p>
       </div>
     );
@@ -737,6 +738,11 @@ export function CommandCenter(): React.ReactElement {
           of authority sit next to each other. Displays no figure. */}
       {run && <AuthorityLegend />}
 
+      {/* What the agent looked at before deciding: each narration a model read
+          and each probe, off the chain. Renders nothing for a run that took no
+          such step. Keyed by run for the reason the panel below is. */}
+      {run && <InvestigationTimeline key={run.run_id} runId={run.run_id} />}
+
       {/* Close controller — packages/controller's trace over this sealed run.
           A second strip beneath the reconciliation pipeline above: the engine
           ran first and decided everything; this orchestrates the residual and
@@ -768,7 +774,7 @@ export function CommandCenter(): React.ReactElement {
           {" "}Live &mdash; run {run.run_id.substring(0, 12)}... &middot; period {run.dataset}{" "}
           &middot; engine {run.agent_id}
           <br />
-          {ENGINE_MODEL_USE}
+          {engineModelUse(run.llm_provider)}
         </p>
       )}
     </div>

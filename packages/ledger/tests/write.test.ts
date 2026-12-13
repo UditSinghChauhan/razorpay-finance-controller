@@ -20,6 +20,7 @@ import {
   type EvidenceId,
   type JournalLine,
   type LedgerEvent,
+  type ValidatedAnchorEvent,
   type ValidatedDecision,
   type ValidatedProbeEvent,
 } from "@assay/ledger";
@@ -28,9 +29,11 @@ import type { LedgerCommit, LedgerStore } from "../src/store.js";
 import {
   DuplicatePostError,
   LedgerWriteError,
+  RejectedAnchorEventError,
   RejectedDecisionError,
   RejectedProbeEventError,
   openWriteState,
+  postAnchorEvent,
   postProbeEvent,
   postValidatedDecision,
   type EventStamp,
@@ -759,29 +762,32 @@ describe("money has one write path, a probe one entry point, and neither is reac
     expect(params).toEqual(["write.ts"]);
   });
 
-  it("declares exactly one function taking a ValidatedProbeEvent (M65)", () => {
+  it("takes a ValidatedProbeEvent or ValidatedAnchorEvent only in write.ts (M65, M67)", () => {
+    // postProbeEvent's and postAnchorEvent's parameters, and appendRecord's,
+    // the private path the two share.
     const params = LEDGER_SOURCES.flatMap(({ name, text }) =>
-      [...code(text).matchAll(/:\s*ValidatedProbeEvent\b/g)].map(() => name),
+      [...code(text).matchAll(/:\s*Validated(Probe|Anchor)Event\b/g)].map(() => name),
     );
-    expect(params).toEqual(["write.ts"]);
+    expect(params).toEqual(["write.ts", "write.ts", "write.ts"]);
   });
 
   it("commits through the injected port from two call sites, one per entry point", () => {
-    // postValidatedDecision's and postProbeEvent's (M65), both in write.ts.
+    // postValidatedDecision's, and appendRecord's for the two record-only
+    // entry points (M65, M67), both in write.ts.
     const calls = LEDGER_SOURCES.flatMap(({ name, text }) =>
       [...code(text).matchAll(/\bstore\s*\.\s*commit\s*\(/g)].map(() => name),
     );
     expect(calls).toEqual(["write.ts", "write.ts"]);
   });
 
-  it("mints no ValidatedProbeEvent and exports no constructor for one (M65)", () => {
-    // packages/probe/src/event.ts is the sole constructor; this package declares
-    // the type and accepts it, and nothing here can produce one.
+  it("mints no ValidatedProbeEvent or ValidatedAnchorEvent and exports no constructor (M65, M67)", () => {
+    // packages/probe/src/event.ts and packages/engine/src/s1-anchor.ts are the
+    // sole constructors; this package declares the types and accepts them.
     for (const { name, text } of LEDGER_SOURCES) {
-      if (name === "validated-probe-event.ts") continue;
-      expect(code(text), name).not.toMatch(/as\s+(unknown\s+as\s+)?ValidatedProbeEvent\b/);
-      expect(code(text), name).not.toMatch(/export\s+(function|const)\s+\w*(mint|create|make|as)ValidatedProbeEvent/);
-      expect(code(text), name).not.toMatch(/PROBE_EVENT_BRAND/);
+      if (name === "validated-probe-event.ts" || name === "validated-anchor-event.ts") continue;
+      expect(code(text), name).not.toMatch(/as\s+(unknown\s+as\s+)?Validated(Probe|Anchor)Event\b/);
+      expect(code(text), name).not.toMatch(/export\s+(function|const)\s+\w*(mint|create|make|as)Validated(Probe|Anchor)Event/);
+      expect(code(text), name).not.toMatch(/(PROBE|ANCHOR)_EVENT_BRAND/);
     }
   });
 
@@ -856,7 +862,7 @@ describe("money has one write path, a probe one entry point, and neither is reac
     expect(others.length).toBeGreaterThan(0);
 
     const banned =
-      /postValidatedDecision|postProbeEvent|openWriteState|LedgerWriteState|LedgerStore|LedgerCommit|ledger\/src\/write|ledger\/src\/store/;
+      /postValidatedDecision|postProbeEvent|postAnchorEvent|openWriteState|LedgerWriteState|LedgerStore|LedgerCommit|ledger\/src\/write|ledger\/src\/store/;
     for (const name of others) {
       const dir = join(PACKAGES, name, "src");
       for (const source of sourcesUnder(dir)) {
@@ -972,6 +978,69 @@ describe("postProbeEvent records a probe and refuses money (M65)", () => {
     const posted = postValidatedDecision(emptyState(), decision(), stamp(1), store).state;
     expect(() => postProbeEvent(posted, probeEvent(), stamp(1, { actor: probeActor() }), store)).toThrow(
       RejectedProbeEventError,
+    );
+    expect(store.commits).toHaveLength(1);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// postAnchorEvent — an anchor a model read, never money (M67)
+// ---------------------------------------------------------------------------
+
+/** This suite's stand-in for `packages/engine`'s `anchorEventBody`. */
+function anchorEvent(overrides: Record<string, unknown> = {}): ValidatedAnchorEvent {
+  return Object.freeze({
+    kind: "ANCHOR",
+    subject_ids: [BANK_LINE_ID, SETTLEMENT_ID],
+    evidence_ids: [],
+    decision_id: null,
+    inputs_hash: digest(8),
+    journal_lines: [],
+    certificate: null,
+    ...overrides,
+  }) as unknown as ValidatedAnchorEvent;
+}
+
+const r1Actor = (): EventStamp["actor"] =>
+  makeActor({ type: "llm", component: "llm.r1_parse_narration", llm_provider: "gemini", model_id: "m" });
+
+describe("postAnchorEvent records an anchor and refuses money (M67)", () => {
+  it("appends an ANCHOR event ahead of the decision it led to, and moves no balance", () => {
+    const store = new RecordingStore();
+    const anchored = postAnchorEvent(emptyState(), anchorEvent(), stamp(1, { actor: r1Actor() }), store);
+    expect(anchored.event.actor.component).toBe("llm.r1_parse_narration");
+    expect(anchored.state.posted_decision_ids.size).toBe(0);
+    expect(projectChain(anchored.state.chain).balances).toEqual(projectChain(emptyState().chain).balances);
+
+    const decided = postValidatedDecision(anchored.state, decision(), stamp(2), store).state;
+    expect(decided.chain.events.map((e) => e.kind)).toEqual(["ANCHOR", "ABSTAIN"]);
+    expect(verifyChain(GENESIS, decided.chain.events, decided.chain.root_hash).ok).toBe(true);
+  });
+
+  const refusals: readonly [string, Record<string, unknown>][] = [
+    ["journal lines", { journal_lines: [line("1200_BANK", 100, 0), line("1100_GATEWAY_RECEIVABLE", 0, 100)] }],
+    ["a certificate", { certificate: makeCertificate() }],
+    ["a decision_id", { decision_id: id("dec_", 7) }],
+    ["a kind other than ANCHOR", { kind: "PROBE" }],
+  ];
+
+  for (const [what, overrides] of refusals) {
+    it(`refuses ${what}, before anything is built or stored`, () => {
+      const store = new RecordingStore();
+      const state = emptyState();
+      expect(() => postAnchorEvent(state, anchorEvent(overrides), stamp(1, { actor: r1Actor() }), store)).toThrow(
+        RejectedAnchorEventError,
+      );
+      expect(store.commits).toHaveLength(0);
+      expect(snapshot(state)).toEqual(snapshot(emptyState()));
+    });
+  }
+
+  it("refuses an evt_id already in the chain", () => {
+    const store = new RecordingStore();
+    const posted = postValidatedDecision(emptyState(), decision(), stamp(1), store).state;
+    expect(() => postAnchorEvent(posted, anchorEvent(), stamp(1, { actor: r1Actor() }), store)).toThrow(
+      RejectedAnchorEventError,
     );
     expect(store.commits).toHaveLength(1);
   });

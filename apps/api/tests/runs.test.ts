@@ -113,7 +113,7 @@ describe("POST /runs", () => {
     }
   });
 
-  it("refuses a provider other than offline", async () => {
+  it("refuses a provider other than offline or replay", async () => {
     // The dataset is named because it is now required; the provider is what is
     // under test, and naming the period keeps it the only thing wrong.
     const response = await app.request("/runs", {
@@ -158,7 +158,7 @@ describe("POST /runs requires the dataset to be named", () => {
     expect(body.error).toBe("missing_dataset");
     // The refusal must be actionable: it names the field and the allowlist.
     expect(body.message).toContain("dataset");
-    expect(body.supported).toEqual(["demo-500", "demo-close", "demo-multi", "demo-backlog"]);
+    expect(body.supported).toEqual(["demo-500", "demo-close", "demo-multi", "demo-backlog", "demo-narrations"]);
   });
 
   it("refuses an empty JSON object", async () => {

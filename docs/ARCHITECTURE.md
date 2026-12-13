@@ -515,6 +515,16 @@ re-checked at runtime: kind `PROBE`, no journal line, no certificate, no
 no balance, enters no gate as a posting, and cannot be mistaken for the decision
 it informed. `apps/cli` still may not call `appendEvent`.
 
+**Dated addition, 2026-12-13 (register row `DATA_MODEL.md §22.2` M67; the
+paragraphs above are unedited).** A third entry point on the same terms:
+`postAnchorEvent` records an `ANCHOR` event for an `AN2` link `S1` established
+from reference candidates `R1` read out of a bank line's narration. It accepts
+only a `ValidatedAnchorEvent`, which `packages/engine/src/s1-anchor.ts` alone
+mints and only from an `AN2` link, re-checks the same five refusals at runtime,
+and moves no money. Its actor names the `R1` call the anchor rests on, so the
+chain answers *"was a model involved?"* for the one step a model influenced,
+while every `RECONCILE` actor stays deterministic.
+
 #### The `ValidatedDecision` contract `[ASSAY-MODEL]`
 
 Four documents named this type and none defined it. It is defined here, because
@@ -642,6 +652,25 @@ model is wrong or hostile?*
   candidates it produces are only *filtered* against real settlement UTRs. A
   wrong parse costs a missed anchor (→ ambiguity → abstention), never a wrong
   allocation.
+- **Finding, dated 2026-12-13 (the bullets above are unedited).** The rule was
+  sufficient. A grounded `R1` candidate is a verbatim substring of the
+  narration, and `AN2` matches a candidate exactly against a known settlement
+  UTR, so any link a grounded reading makes is a known UTR inside the
+  separator-stripped narration. `S1` now searches for exactly that, on token
+  boundaries: a known UTR of the line's amount that is a whole token, a run of
+  up to six adjacent tokens, or a token with a bank label from a closed list
+  (`UTR`, `NEFTCR`, `NEFT`, `IMPS`, `RTGS`, `UPI`; `RZPSETL`) stripped from its
+  edges, abstaining when two same-amount UTRs are found. The joined and labelled
+  forms need at least 12 characters (the IMPS/UPI length); a shorter UTR anchors
+  only as a whole token. A UTR inside an unrelated longer id never anchors, which
+  a substring search allowed and a grounded `R1` span could exploit. On every narrated `bench-v2` set,
+  messy and injected included, it links every null-ref line with none wrong
+  and no model call, where `gemini-3.1-flash-lite` recovered 9 of 30 messy
+  lines on the first recording. `R1` is no longer asked in the run, so no model
+  answer reaches `anchor()`; an anchor's actor is the `deterministic`
+  `engine.s1_anchor`. One residual case is inherent to reading narrations: if a
+  line's own reference is unreadable and its narration names a different
+  settlement of the same amount, the anchor is wrong.
 
 ### R2 · `classify_exception`
 
@@ -1019,8 +1048,15 @@ Internal HTTP, `apps/api`, consumed only by `apps/web`. Local bind only.
 | `GET` | `/runs/:id/exceptions` | Exception + abstention queue, **ranked by rupee value**, filterable by class. |
 | `GET` | `/runs/:id/decisions/:decision_id` | Full drill-down: evidence, constraints, certificate, hash-chain segment. |
 | `GET` | `/runs/:id/ledger/verify` | Recomputes the hash chain from genesis, re-projects balances, re-checks the Suspense identity. Returns pass/fail per check. |
+| `GET` | `/runs/:id/investigation` | *Dated addition, 2026-12-13.* The agent's evidence-seeking steps in chain order: each `ANCHOR` (a narration a model read, M67) and `PROBE`, with the `§19` call it cites and the decisions it touched. A read of the sealed chain. |
 | `GET` | `/runs/:id/abstention-telemetry` | Abstention rate by value against the **frozen DEV baseline** of `PREREGISTRATION.md §7`, source attribution, spike flag (`THREAT_MODEL.md §T9`). The word *"rolling"* stood here through spec 1.4.31 and is retired by register row `DATA_MODEL.md §22.2` **M53**: it named a window this benchmark has no axis for. |
 | `GET` | `/bench/:version` | Static benchmark report JSON. |
+
+*Dated addition, 2026-12-13:* `POST /runs` also takes `llm_provider: "replay"`,
+which serves the committed model recording (`fixtures/agent-recording/`) with no
+network and no key, non-strictly: an answer the recording lacks falls back to the
+offline reader. It keeps `PROJECT_SPEC.md §10`'s "cannot fail on a network" and
+scores nothing. A live provider is never called from a run.
 
 `/ledger/verify` exists so a reviewer can check tamper-evidence live rather than
 be told about it. `POST /runs/:id/close` returns the individual gate results

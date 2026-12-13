@@ -11,6 +11,7 @@ import {
 import {
   EPSILON_BPS,
   anchor,
+  anchorEventBody,
   buildSeam,
   decompose,
   evaluate,
@@ -52,13 +53,8 @@ import type {
   ScoredLlmMode,
 } from "@assay/eval";
 import {
-  R1OutputSchema,
-  R1_SYSTEM_PROMPT_ID,
-  adjudicate,
-  groundR1,
   type LlmCall,
   type LlmProvider,
-  type R1Output,
   type R3CertificateSummary,
 } from "@assay/llm";
 import {
@@ -68,6 +64,7 @@ import {
   hashCanonical,
   journalFor,
   openWriteState,
+  postAnchorEvent,
   postProbeEvent,
   postValidatedDecision,
   projectByDecisionState,
@@ -884,6 +881,13 @@ export interface AssayComposeOptions {
    * candidates under `anchor()`'s unique-exact-key rule and no other.
    */
   readonly narrations?: ReadonlyMap<string, string>;
+  /**
+   * The provider every model call goes to, bound by a composition root that
+   * may reach the network (`apps/api`'s recorder). `undefined` builds it from
+   * `config.llm_mode` as before, which is the only path this package takes;
+   * a caller that binds one states which it is in `config.llm_mode`.
+   */
+  readonly provider?: LlmProvider;
 }
 
 /**
@@ -1092,38 +1096,61 @@ export function runIdentityFor(
   };
 }
 
+/** An ANCHOR event's actor: S1 itself, which read the reference (§16). */
+const S1_ANCHOR_ACTOR: EventActor = Object.freeze({
+  type: "deterministic",
+  component: "engine.s1_anchor",
+  engine_commit: SPEC_VERSION,
+  llm_provider: null,
+  model_id: null,
+  prompt_hash: null,
+  llm_call_id: null,
+});
+
 /**
- * `R1` over every bank line that has no `bank_ref` and a bound narration, in
- * `obs_id` order so the call records are deterministic. Each call passes the
- * adjudicator's schema, allowlist and substring-grounding checks; a call no
- * provider answers contributes no candidates, which costs an anchor and never
- * creates one. Every line offered is a key of the result.
+ * The narration of every bank line that has no `bank_ref`, for `anchor()` to
+ * search. No model reads them (dated finding, `ARCHITECTURE.md §6` R1): a
+ * grounded `R1` answer is a span of the narration, and S1 already finds every
+ * UTR the narration names on token boundaries. A span cut from inside a longer
+ * identifier is the one thing a model could add, and that is exactly the false
+ * anchor S1 refuses.
  */
-async function narrationUtrs(
-  provider: LlmProvider,
-  runId: RunId,
+function nullRefNarrations(
   sorted: readonly Observation[],
   narrations: ReadonlyMap<string, string>,
-  calls: LlmCall[],
-): Promise<Map<string, readonly string[]>> {
-  const out = new Map<string, readonly string[]>();
+): Map<string, string> {
+  const out = new Map<string, string>();
   for (const o of sorted) {
     if (o.kind !== "bank_line" || o.payload.bank_ref !== null) continue;
     const narration = narrations.get(o.obs_id);
-    if (narration === undefined) continue;
-    const r1 = await adjudicate<R1Output>(provider, {
-      runId,
-      request: {
-        role: "R1",
-        schema: R1OutputSchema,
-        systemPromptId: R1_SYSTEM_PROMPT_ID,
-        input: { role: "R1", obs_id: o.obs_id, narration },
-        idAllowlist: [],
-      },
-      grounding: (value) => groundR1(value, narration),
-    });
-    calls.push(...r1.calls);
-    out.set(o.obs_id, r1.value?.utr_candidates ?? []);
+    if (narration !== undefined) out.set(o.obs_id, narration);
+  }
+  return out;
+}
+
+/**
+ * Each narrated null-ref bank line -> the `settlement_id` S1 anchored it to
+ * from its narration, or `null`: the run's own S1 view, recomputed for a
+ * report with the same `anchor()` the run composes.
+ */
+export function narrationAnchors(
+  observations: readonly Observation[],
+  narrations: ReadonlyMap<string, string>,
+): ReadonlyMap<string, string | null> {
+  const sorted = [...observations].sort((a, b) => compare(a.obs_id, b.obs_id));
+  const texts = nullRefNarrations(sorted, narrations);
+  const byObsId = new Map(sorted.map((o) => [o.obs_id as string, o]));
+  const linked = new Map<string, string>();
+  for (const link of anchor(sorted, texts).links) {
+    const settlement = byObsId.get(link.source_obs_id);
+    if (link.anchor === "AN2" && settlement?.kind === "settlement") {
+      linked.set(link.target_obs_id, settlement.payload.id);
+    }
+  }
+  const out = new Map<string, string | null>();
+  for (const id of texts.keys()) {
+    const line = byObsId.get(id);
+    if (line?.kind === "bank_line") out.set(line.payload.bank_line_id, linked.get(id) ?? null);
   }
   return out;
 }
@@ -1149,14 +1176,16 @@ async function runAssayComposed(
   // rather than this file's: a second spelling of a default is a second place it
   // is decided. No environment is read -- `resolveConfig` takes it as an
   // argument, and an agent has none.
-  const provider = buildProvider({
-    ...resolveConfig(
-      { command: null, flags: new Map<string, string | true>(), positional: [] },
-      {},
-    ),
-    llmProvider: config.llm_mode,
-    strictReplay: config.strict_replay,
-  });
+  const provider =
+    options.provider ??
+    buildProvider({
+      ...resolveConfig(
+        { command: null, flags: new Map<string, string | true>(), positional: [] },
+        {},
+      ),
+      llmProvider: config.llm_mode,
+      strictReplay: config.strict_replay,
+    });
 
   // --- run-level facts ----------------------------------------------------
   const sorted = [...observations].sort((a, b) => compare(a.obs_id, b.obs_id));
@@ -1164,7 +1193,7 @@ async function runAssayComposed(
   const entityIds = new Set<string>(sorted.map((o) => entityIdOf(o)));
   // SE5's R* runs through DATA_MODEL.md §12's identifier relation (spec 1.4.14,
   // M28): "the observation whose `payload.entity_id` equals that entity_id" --
-  // a recon_line, the only kind carrying the field (M66).
+  // a recon_line, the only kind carrying the field (M67).
   const observationIdForEntityId = identifierRelation(sorted);
   const memberPool = sorted.filter((o): o is Member => isMember(o));
   const memberById = new Map<ObservationId, Member>(memberPool.map((m) => [m.obs_id, m]));
@@ -1182,21 +1211,19 @@ async function runAssayComposed(
     config_hash: configHash,
   } = runIdentityFor(sorted, config);
 
-  // --- R1, S1, and the S1 -> S2 seam -------------------------------------
-  // Every model call the run makes, in the order made (M65): R1's here, R3's
-  // from the probe loop below.
+  // --- S1, and the S1 -> S2 seam ----------------------------------------
+  // Every model call the run makes, in the order made (M65): R3's, from the
+  // probe loop below.
   const llmCalls: LlmCall[] = [];
-  const utrsByBankLine =
-    options.narrations === undefined
-      ? new Map<string, readonly string[]>()
-      : await narrationUtrs(provider, runId, sorted, options.narrations, llmCalls);
-  const anchors = anchor(sorted, utrsByBankLine);
+  const narrationsByBankLine =
+    options.narrations === undefined ? new Map<string, string>() : nullRefNarrations(sorted, options.narrations);
+  const anchors = anchor(sorted, narrationsByBankLine);
   // Metric 18's attribution: a decision carried quarantined text when its own
-  // observation is a bank line whose narration R1 read, or a settlement S1
+  // observation is a bank line whose narration S1 read, or a settlement S1
   // anchored to one.
-  const carriedText = new Set<string>(utrsByBankLine.keys());
+  const carriedText = new Set<string>(narrationsByBankLine.keys());
   for (const link of anchors.links) {
-    if (link.anchor === "AN2" && utrsByBankLine.has(link.target_obs_id)) {
+    if (link.anchor === "AN2" && narrationsByBankLine.has(link.target_obs_id)) {
       carriedText.add(link.source_obs_id);
     }
   }
@@ -1365,6 +1392,23 @@ async function runAssayComposed(
   // nothing: `apps/cli`'s own commands own `ARCHITECTURE.md §8`'s database.
   const store: LedgerStore = { commit: (): void => undefined };
   let writeState: LedgerWriteState = openWriteState(createChain(genesis, runId));
+
+  // M67's ANCHOR events first: S1 ran before S2-S4, and each records an AN2
+  // link whose key S1 read out of a null-ref bank line's narration.
+  for (const link of anchors.links) {
+    const narration = narrationsByBankLine.get(link.target_obs_id);
+    if (link.anchor !== "AN2" || narration === undefined) continue;
+    writeState = postAnchorEvent(
+      writeState,
+      anchorEventBody(link, narration),
+      {
+        evt_id: idFor("evt_", `anchor/${link.target_obs_id}`) as EventId,
+        ts: byObsId.get(link.target_obs_id)?.ingested_at ?? periodTo,
+        actor: S1_ANCHOR_ACTOR,
+      },
+      store,
+    ).state;
+  }
 
   // §6.2's PROBE events, each BEFORE the decision it informed: every probe ran
   // while S4 was still deciding, and no decision is posted until the solving
@@ -1820,7 +1864,7 @@ function targetEntityId(
  * relation runs over `recon_line`s and nothing else, and it is one-to-one on a
  * conforming dataset (M28: no operator emits a `recon_line` twice).
  *
- * **Before register row M66 this was `entityIdOf` over EVERY observation.** A
+ * **Before register row M67 this was `entityIdOf` over EVERY observation.** A
  * `pay_…` id is also the business identifier of its `payment` row, and a
  * `rfnd_…` id of its `refund` row, so the map kept whichever of the two sorted
  * last by `obs_id` — a content digest. Where that was the `payment` row, `R*`

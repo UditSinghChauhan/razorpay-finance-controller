@@ -1,5 +1,6 @@
 #!/usr/bin/env -S node --experimental-transform-types --disable-warning=ExperimentalWarning
 import { registerHooks } from "node:module";
+import process from "node:process";
 
 /**
  * The `assay-api` binary — `ARCHITECTURE.md §9`'s local-bind server.
@@ -33,4 +34,6 @@ registerHooks({
   },
 });
 
-await import("../src/main.ts");
+// `assay-api agent record|report` is the run-loop recorder (src/agent/main.ts);
+// anything else starts the server.
+await import(process.argv[2] === "agent" ? "../src/agent/main.ts" : "../src/main.ts");

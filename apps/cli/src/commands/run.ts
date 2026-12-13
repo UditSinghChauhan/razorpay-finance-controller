@@ -55,6 +55,9 @@ export const PRODUCT_RUN_CONFIG = Object.freeze({
   seed: 0,
 } as const);
 
+/** The same, serving the committed model recording keylessly ({@link recordingReplay}). */
+export const PRODUCT_REPLAY_CONFIG = Object.freeze({ ...PRODUCT_RUN_CONFIG, llm_mode: "replay" } as const);
+
 const OBSERVATIONS_FILE = "observations.jsonl";
 export const RUN_MANIFEST_FILE = "manifest.json";
 export const LEDGER_EVENTS_FILE = "ledger_events.jsonl";

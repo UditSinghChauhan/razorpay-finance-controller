@@ -120,9 +120,29 @@ export const R4_ENTITY_PATH = "$.entity_reference";
  * documented decision in a package this change has no business re-deciding.
  * `THREAT_MODEL.md §T3` — hallucinated transaction ids — is the threat either
  * way, and for a prose-valued role the tokens are where it lives.
+ *
+ * A token is judged by its **canonical** form — prefix lower-cased, a hyphen
+ * after it read as the underscore — because the prefix test is case-sensitive
+ * and `SETL_…`, `Setl_…` or `setl-…` would otherwise pass as plain words while
+ * naming a settlement the evidence never held. The token is reported as written,
+ * and a mangled form of an id this decision did show is accepted.
  */
 export function entityTokensIn(text: string): readonly string[] {
-  return (text.match(/[A-Za-z0-9_]+/g) ?? []).filter((token) => isEntityIdShaped(token));
+  return (text.match(/[A-Za-z]+-[A-Za-z0-9_]+|[A-Za-z0-9_]+/g) ?? []).filter((token) => {
+    const canonical = canonicalId(token);
+    if (!isEntityIdShaped(canonical)) return false;
+    // Written as an id: judged as before. Re-cased or hyphenated: only when the
+    // suffix still reads as one, so prose such as "order-level" or "pay-out"
+    // is not mistaken for an identifier.
+    return canonical === token || ID_LIKE_SUFFIX.test(canonical.slice(canonical.indexOf("_") + 1));
+  });
+}
+
+const ID_LIKE_SUFFIX = /^(?=.*[0-9A-Z])[A-Za-z0-9_]{6,}$/;
+
+/** `SETL-AbC` → `setl_AbC`; the suffix keeps its case, as Razorpay ids do. */
+function canonicalId(token: string): string {
+  return token.replace(/^([A-Za-z]+)[-_]/, (_, prefix: string) => `${prefix.toLowerCase()}_`);
 }
 
 /**
@@ -145,7 +165,9 @@ export function groundR4(
   const text = prose(value);
   const numerals = groundNumerals(text, evidenceSet);
   const allowed = new Set(idAllowlist);
-  const stray = [...new Set(entityTokensIn(text))].filter((token) => !allowed.has(token));
+  const stray = [...new Set(entityTokensIn(text))].filter(
+    (token) => !allowed.has(canonicalId(token)),
+  );
 
   const violations = [
     ...(numerals.ok ? [] : numerals.violations),

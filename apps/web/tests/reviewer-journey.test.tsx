@@ -55,11 +55,11 @@ describe("the Command Center answers 'what is this', beneath the numbers it repo
     expect(html).toContain(AUTHORITY_ONE_LINE);
   });
 
-  it("says no model can change the books, and why", () => {
+  it("says no model can write to the books, and why", () => {
     // Asserted in halves: the constant carries an apostrophe, and
     // `renderToStaticMarkup` escapes it to `&#x27;`.
-    expect(NO_MODEL_WRITES).toContain("No model can change the books.");
-    expect(html).toContain("No model can change the books.");
+    expect(NO_MODEL_WRITES).toContain("No model can write to the books.");
+    expect(html).toContain("No model can write to the books.");
     expect(html).toContain("tool surface is four reads");
     expect(html).toContain("the explanation layer is removable");
   });

@@ -16,6 +16,8 @@
 export {
   ANCHOR_IDS,
   anchor,
+  anchorEventBody,
+  NARRATION_SEARCH_MIN_UTR,
   normalizeUtr,
   type AnchorExceptionClass,
   type AnchorId,

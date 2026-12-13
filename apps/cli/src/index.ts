@@ -140,7 +140,13 @@ export {
   type SweepPoint,
 } from "./bench/sweep.js";
 export { loadLedgerEvents } from "./artifacts/ledger-events.js";
-export { loadReplayCache, ReplayCacheError } from "./artifacts/replay-cache.js";
+export {
+  AGENT_RECORDING_DIR, RECORD_SEED, gateFailures, recordedDatasets, recordingReplay, reportDataset, runDataset,
+  type CallTally, type DatasetReport, type RecordedDataset,
+} from "./recording.js";
+export {
+  REPLAY_MANIFEST, ReplayCacheError, loadReplayCache, loadReplayManifest, type ReplayManifest,
+} from "./artifacts/replay-cache.js";
 export {
   METRICS_FILE, REPORT_PATH, RUNS_ROOT, metricsPath, runRoot,
 } from "./artifacts/metrics-path.js";
@@ -164,7 +170,7 @@ export {
   type ProbeRunStop,
 } from "./probe/run.js";
 export { COMMANDS, T0_11_COMMANDS, findCommand, flagsFor, type Command, type CommandContext } from "./commands/index.js";
-export { PRODUCT_RUN_CONFIG } from "./commands/run.js";
+export { PRODUCT_REPLAY_CONFIG, PRODUCT_RUN_CONFIG } from "./commands/run.js";
 export {
   ALL_AGENTS, TIER0_AGENTS, agentById, isAgentId, readAgentId, selectAgents,
 } from "./agents/index.js";

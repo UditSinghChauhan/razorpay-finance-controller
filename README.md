@@ -667,6 +667,40 @@ reads** is present, and never prints it — `ANTHROPIC_API_KEY` on the default
 API itself prints the provider and model it resolved as its second startup line,
 so a `.env` that did not reach the server is visible before any request is made.
 
+### The model inside the run loop
+
+One role inside the run goes to the model selected in `.env`: `R3` picks the
+next probe on an ambiguous case. It decides nothing: the probe must name an id
+the case offers, and the engine re-decides on what it returns, so the model can
+change which question is asked but never a reconciled result. The answers are
+recorded once and committed under `fixtures/agent-recording/` (its
+`manifest.json` names the model and hashes the prompts), so CI and everyone else
+replay them with no key.
+
+Reading a reference out of a narration turned out not to need a model. S1
+searches the narration for a known settlement UTR of the line's amount, with
+case ignored, on token boundaries: a reference is a whole token, a run of up to
+six adjacent tokens (`NEFT-7909164-696BKC7ST-…`), or a token with a bank label
+from a closed list glued to its edge (`NEFTCR…RZPSETL`). A known UTR inside an
+unrelated longer id (`ORD9…`, `…77`) never anchors, and two same-amount UTRs in
+one narration abstain. On Gate B's first recording `gemini-3.1-flash-lite`
+recovered 9 of 30 such lines; the search links all 63 messy lines with none
+wrong, so `R1` is no longer asked in the run.
+
+Gate B, fixed in code before any recording, measures the engine's own
+recovery, not the original target of the model recovering half of the messy
+lines: on every dataset nothing is linked wrongly, and on the `+messy` datasets
+the engine links every narrated line itself. CI fails on any of those, or on a
+recording made on other prompt text.
+
+    pnpm run agent:record   # live: asks only for answers not yet kept; prints counts only
+    pnpm run agent:report   # no key: strict replay of the committed answers, same table
+
+The datasets are synthetic (`apps/cli/src/recording.ts`): the six bench-v2
+families at test seed 7001, one of them with a prompt injection written into
+its narrations, three of them with their narrations rewritten into messy
+shapes from a fixed seed, and the four demos.
+
 Consumer AI subscriptions (Claude Pro, ChatGPT Go, Google AI Pro and equivalents)
 are **not** API credentials and are never used as such. The only supported live
 path is a metered API key; the default `offline` provider needs none.

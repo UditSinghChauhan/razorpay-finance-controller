@@ -489,7 +489,22 @@ export interface LlmProvider {
   readonly modelId: string;
   readonly requiresNetwork: boolean;
   readonly meteredCost: boolean;
+  /**
+   * The provider whose answers this one serves, when that is another: `replay`
+   * sets it to the provider it recorded. The chain names the model that
+   * produced an answer (M67); the `§19` record keeps how it reached this run.
+   */
+  readonly answersFor?: LlmProviderId;
 
   /** The ONLY entry point. Schema-constrained, non-numeric by contract. */
   invoke<T>(req: InvokeRequest<T>): Promise<InvokeResult<T>>;
+}
+
+/**
+ * The provider that produced the answer `call` recorded: `call.provider`, or,
+ * for a call `via` served from another provider's recording, that provider —
+ * so a replayed run's chain names the same model as the run it replays.
+ */
+export function answeringProvider(call: { readonly provider: LlmProviderId }, via: LlmProvider): LlmProviderId {
+  return call.provider === via.id ? (via.answersFor ?? call.provider) : call.provider;
 }

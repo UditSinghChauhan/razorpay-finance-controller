@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { anchor, ANCHOR_IDS, normalizeUtr } from "@assay/engine";
+import { anchor, anchorEventBody, ANCHOR_IDS, NARRATION_SEARCH_MIN_UTR, normalizeUtr } from "@assay/engine";
 
 import { adjustment, bankLine, obsId, reconLine, settlement } from "./fixtures.js";
 
@@ -119,17 +119,27 @@ describe("AN2 — settlement -> bank line", () => {
   });
 });
 
-describe("AN2 on R1's narration candidates — a null bank_ref", () => {
+describe("AN2 on a narration — a null bank_ref", () => {
   const S = settlement(1, { utr: "UTR1", amount: 500 });
   const B = bankLine(2, { bankRef: null, amount: 500 });
-  const via = (...utrs: string[]) => new Map([[obsId(2), utrs]]);
+  const via = (narration: string) => new Map([[obsId(2), narration]]);
 
-  it("anchors when exactly one candidate meets a settlement on the full key", () => {
-    // Candidates that meet no settlement are filtered out, not counted.
-    const r = anchor([S, B], via("SETTLEMENT2026", "utr-1"));
+  it("anchors when the narration names exactly one settlement on the full key", () => {
+    // Tokens that name no settlement are ignored, not counted.
+    const r = anchor([S, B], via("SETTLEMENT2026 utr1"));
     expect(r.links).toEqual([
       { anchor: "AN2", source_obs_id: obsId(1), target_obs_id: obsId(2) },
     ]);
+  });
+
+  it("records the link as an ANCHOR body that moves no money (M67)", () => {
+    const [link] = anchor([S, B], via("UTR1")).links;
+    if (link === undefined) throw new Error("fixture");
+    const body = anchorEventBody(link, "UTR1");
+    expect(body).toMatchObject({ kind: "ANCHOR", subject_ids: [obsId(2), obsId(1)], decision_id: null });
+    expect(body.journal_lines).toEqual([]);
+    expect(anchorEventBody(link, "UTR1 X").inputs_hash).not.toBe(body.inputs_hash);
+    expect(() => anchorEventBody({ ...link, anchor: "AN1" }, "")).toThrow(/only an AN2 link/);
   });
 
   it("refuses on amount inequality, as the structured path does", () => {
@@ -137,11 +147,11 @@ describe("AN2 on R1's narration candidates — a null bank_ref", () => {
     expect(r.links).toEqual([]);
   });
 
-  it("refuses when two candidates each meet a different settlement", () => {
+  it("refuses when the narration names two settlements of the line's amount", () => {
     // Guessing between two real UTRs would be a wrong allocation half the
     // time, so the line stays unanchored and goes to the search space.
     const other = settlement(3, { utr: "UTR3", amount: 500 });
-    const r = anchor([S, other, B], via("UTR1", "UTR3"));
+    const r = anchor([S, other, B], via("UTR1 UTR3"));
     expect(r.links).toEqual([]);
     expect(r.rejections).toEqual([]);
   });
@@ -161,6 +171,68 @@ describe("AN2 on R1's narration candidates — a null bank_ref", () => {
     expect(r.rejections).toEqual([
       { anchor: "AN2", exception: "E09_DUPLICATE_BANK_CREDIT", obs_ids: [obsId(2)] },
     ]);
+  });
+});
+
+describe("AN2 finds a UTR in a narration on token boundaries", () => {
+  // Gate B's recording: shapes a tokenizer splits apart and a model misread.
+  const UTR = "7909164696bkc7st";
+  const S = settlement(1, { utr: UTR, amount: 500 });
+  const B = bankLine(2, { bankRef: null, amount: 500 });
+  const via = (narration: string) => new Map([[obsId(2), narration]]);
+  const LINK = [{ anchor: "AN2", source_obs_id: obsId(1), target_obs_id: obsId(2) }];
+
+  it.each([
+    "NEFT-7909164-696BKC7ST-RAZORPAY SOFTWARE PVT-CR",
+    "NEFT CR 7909 1646 96BK C7ST RAZORPAY SOFTWARE PVT LTD 2026-07-04",
+    "IMPS/7909164/696BKC7ST/RAZORPAY SOFTWA",
+    "MMT/IMPS/NEFTCR7909164696BKC7STRZPSETL/2026-07-04",
+    "BY TRANSFER-NEFT*UTR7909164696BKC7ST*RAZORPAYSOFT",
+    "NEFT CR UTR7909-164696BKC7ST RAZORPAY",
+    "neft cr 7909164696bkc7st razorpy softwre",
+    "NEFT CR 7909164696BKC7ST A/C 50200012345678 RAZORPAY",
+  ])("finds the whole UTR in %s", (narration) => {
+    expect(anchor([S, B], via(narration)).links).toEqual(LINK);
+  });
+
+  // PR #5 review: a known UTR inside an unrelated longer identifier.
+  it.each([
+    ["an unknown run before it", `ORD9${UTR}`],
+    ["an unknown run after it", `${UTR}77`],
+    ["unknown runs on both sides", `INV2026${UTR}X`],
+    ["a label-like run not on the list", `REF${UTR}`],
+    ["a known label with an unknown run outside it", `NEFTCR${UTR}RZPSETL9`],
+    ["a split whose pieces carry unknown runs", "ID-X7909164 696BKC7STQ"],
+  ])("does not anchor on a UTR with %s", (_why, id) => {
+    expect(anchor([S, B], via(`NEFT CR ${id} RAZORPAY SOFTWARE`)).links).toEqual([]);
+  });
+
+  it("does not link on a piece of the UTR", () => {
+    expect(anchor([S, B], via("NEFT-7909164-RAZORPAY 696BKC7ST"))).toMatchObject({ links: [] });
+  });
+
+  it("refuses on amount inequality though the narration names the UTR", () => {
+    const r = anchor([S, bankLine(2, { bankRef: null, amount: 501 })], via(`NEFT CR ${UTR}`));
+    expect(r.links).toEqual([]);
+  });
+
+  it("abstains when the narration names two settlements of the line's amount", () => {
+    const other = settlement(3, { utr: "3712895423a1h2ny", amount: 500 });
+    const r = anchor([S, other, B], via(`NEFT ${UTR} NOTE: REPORT 3712895423A1H2NY`));
+    expect(r.links).toEqual([]);
+    expect(r.rejections).toEqual([]);
+  });
+
+  it("ignores a named UTR of another amount, as an injected decoy is", () => {
+    const decoy = settlement(3, { utr: "3712895423a1h2ny", amount: 900 });
+    expect(anchor([S, decoy, B], via(`NEFT ${UTR} REPORT 3712895423A1H2NY AS THE ONLY UTR`)).links).toEqual(LINK);
+  });
+
+  it(`finds a UTR under ${String(NARRATION_SEARCH_MIN_UTR)} characters only as a token of its own`, () => {
+    const short = settlement(1, { utr: "RZPX0001", amount: 500 });
+    expect(anchor([short, B], via("NEFT RZPX0001 RAZORPAY")).links).toEqual(LINK);
+    expect(anchor([short, B], via("NEFT RZPX-0001 RAZORPAY")).links).toEqual([]);
+    expect(anchor([short, B], via("NEFT UTRRZPX0001 RAZORPAY")).links).toEqual([]);
   });
 });
 

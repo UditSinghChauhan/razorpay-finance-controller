@@ -90,3 +90,11 @@ export function ageHours(createdAt: number): string {
 export function formatActor(actor: { type: string; component: string }): string {
   return `${actor.type} / ${actor.component}`;
 }
+
+/** The design system's badge for one of §L.1 rule 5's terminal states. */
+export function stateBadge(state: string): string {
+  if (state === "RECONCILED") return "badge badge-reconciled";
+  if (state === "EXCEPTION") return "badge badge-exception";
+  if (state === "ABSTAINED") return "badge badge-abstained";
+  return "badge badge-open";
+}

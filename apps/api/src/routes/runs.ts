@@ -3,7 +3,8 @@ import { Hono } from "hono";
 
 import { certificateAllocation } from "../allocation.js";
 import { isDemoDatasetId, DEMO_DATASET_IDS } from "../datasets.js";
-import type { RunRegistry, StoredRun } from "../registry.js";
+import { investigation } from "../investigation.js";
+import { RUN_MODES, RecordingUnavailableError, type RunMode, type RunRegistry, type StoredRun } from "../registry.js";
 
 /**
  * `ARCHITECTURE.md §9`'s run routes.
@@ -163,9 +164,11 @@ export function runRoutes(registry: RunRegistry): Hono {
    * `201`, and a `run_id` the caller had no reason to distrust. Refusing costs
    * the caller one field and removes an entire class of wrong-period evidence.
    *
-   * `llm_provider` stays optional and defaults to `offline`, which is the only
-   * mode `PROJECT_SPEC.md §10`'s demo path uses and the only one this API
-   * supports; a supplied value is still validated rather than ignored.
+   * `llm_provider` stays optional and defaults to `offline`, which is the mode
+   * `PROJECT_SPEC.md §10`'s demo path uses. `replay` (dated addition,
+   * 2026-12-13) serves the committed model recording with no network and no
+   * key, so it keeps §10's "cannot fail on a network" and lets the drill-down
+   * show the agent loop; it scores nothing. Any other value is refused.
    *
    * **Nothing about a valid request changed.** The same body produces the same
    * run, the same content-addressed `run_id`, the same evidence and the same
@@ -219,22 +222,28 @@ export function runRoutes(registry: RunRegistry): Hono {
     }
 
     const provider = body["llm_provider"] ?? "offline";
-    if (provider !== "offline") {
+    if (typeof provider !== "string" || !(RUN_MODES as readonly string[]).includes(provider)) {
       return c.json(
         {
           error: "unsupported_llm_provider",
           message:
-            `PROJECT_SPEC.md §10 runs the demo with --llm=offline "so it cannot fail on a ` +
-            `network", and EVALUATION_SPEC.md §2 reserves replay for scored runs. This API ` +
-            `scores nothing and supports offline only.`,
+            `PROJECT_SPEC.md §10 runs the demo "so it cannot fail on a network": offline ` +
+            `consults no model, and replay serves the committed recording without a network ` +
+            `or a key. A live provider is never called from a run. Supported: ${RUN_MODES.join(", ")}.`,
           received: provider,
+          supported: RUN_MODES,
         },
         400,
       );
     }
 
-    const stored = await registry.create(dataset);
-    return c.json(summaryBody(stored), 201);
+    try {
+      const stored = await registry.create(dataset, provider as RunMode);
+      return c.json(summaryBody(stored), 201);
+    } catch (e) {
+      if (!(e instanceof RecordingUnavailableError)) throw e;
+      return c.json({ error: "recording_unavailable", message: e.message }, 409);
+    }
   });
 
   /** Resolve `:id`, or answer `404` with the id that was asked for. */
@@ -339,6 +348,18 @@ export function runRoutes(registry: RunRegistry): Hono {
    * byte-identical to the one the chain sealed, and is `null` where there is no
    * certificate. See `allocation.ts` for what it does and does not compute.
    */
+  /**
+   * `GET /runs/:id/investigation` — the agent's evidence-seeking steps in chain
+   * order: each narration a model read and each probe, with the call it cites
+   * and the decisions it touched. A read of the sealed chain; see
+   * `investigation.ts`. Empty for a run that read no narration and probed nothing.
+   */
+  app.get("/runs/:id/investigation", (c) => {
+    const found = require_(c);
+    if (typeof found === "string") return c.json(notFound(found), 404);
+    return c.json(investigation(found));
+  });
+
   app.get("/runs/:id/decisions/:decision_id", (c) => {
     const found = require_(c);
     if (typeof found === "string") return c.json(notFound(found), 404);

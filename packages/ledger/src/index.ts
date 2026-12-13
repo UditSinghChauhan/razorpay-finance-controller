@@ -134,6 +134,7 @@ export type { ValidatedDecision } from "./validated-decision.js";
  * exported.
  */
 export type { ValidatedProbeEvent } from "./validated-probe-event.js";
+export type { ValidatedAnchorEvent } from "./validated-anchor-event.js";
 
 /**
  * The persistence port. A **type only** — this package holds no adapter.
@@ -152,7 +153,9 @@ export type { LedgerCommit, LedgerStore } from "./store.js";
  * **Money moves only through a `ValidatedDecision` minted by `S5`**, and
  * `postValidatedDecision` is the one function that accepts one. The ledger's
  * only other entry point, `postProbeEvent`, records a probe: it accepts only a
- * `ValidatedProbeEvent` `packages/probe` minted, and refuses money.
+ * `ValidatedProbeEvent` `packages/probe` minted, and refuses money. A third,
+ * `postAnchorEvent` (M67), records an anchor a model read out of a narration on
+ * the same terms, from a `ValidatedAnchorEvent` `packages/engine` minted.
  * `openWriteState` is neither: it builds the value both thread, and mutates
  * nothing.
  */
@@ -160,8 +163,10 @@ export {
   DuplicatePostError,
   LedgerWriteError,
   RejectedDecisionError,
+  RejectedAnchorEventError,
   RejectedProbeEventError,
   openWriteState,
+  postAnchorEvent,
   postProbeEvent,
   postValidatedDecision,
   type EventStamp,

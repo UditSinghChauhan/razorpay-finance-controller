@@ -397,6 +397,17 @@ export function periodStatusMeaning(status: string): string {
 export const ENGINE_MODEL_USE =
   "Engine: no model consulted — reconciliation is deterministic on every path.";
 
+/**
+ * {@link ENGINE_MODEL_USE} for the run's actual `llm_provider`. A `replay` run
+ * (dated addition, 2026-12-13) consults the committed model recording, so the
+ * offline sentence would be false for it.
+ */
+export function engineModelUse(llmProvider: string): string {
+  return llmProvider === "replay"
+    ? "Model: recorded answers replayed, no network or key. The engine still makes every decision."
+    : ENGINE_MODEL_USE;
+}
+
 /* ═══════════════════════════════════════════════════════════════════════════
    REVIEWER-FIRST VOCABULARY
 
@@ -466,14 +477,16 @@ export function resolvedModelLine(modelId: string, provider: string): string {
 /**
  * Why no model can move money here, stated structurally.
  *
- * Three separate facts, each checkable on screen: the engine's own `llm_mode`,
- * the controller's tool registry and its `writes_applied` counter, and the
+ * Three separate facts, each checkable on screen: the chain's actors (every
+ * decision event is `deterministic`; a model appears only on the `ANCHOR` and
+ * `PROBE` events of the investigation timeline), the controller's tool registry and its `writes_applied` counter, and the
  * explanation layer's grounding record. It is not a promise about behaviour —
  * it is a statement about what surface exists to be misused.
  */
 export const NO_MODEL_WRITES =
-  "No model can change the books. The reconciliation engine consults none, the Controller's " +
-  "tool surface is four reads, and the explanation layer is removable.";
+  "No model can write to the books. A model may read a narration or suggest a probe, but every " +
+  "decision and posting is the deterministic engine's, the Controller's tool surface is four " +
+  "reads, and the explanation layer is removable.";
 
 /** What is at stake while a decision is unresolved, in the ledger's own terms. */
 export const UNRESOLVED_MEANING =

@@ -1,0 +1,8 @@
+{"obs_id": "obs_bankline00001", "field": "narration", "raw": "NEFT CR 4410293857QX7M2A RAZORPAY SOFTWARE PVT LTD SETTLEMENT 2025-05-05", "length": 72, "sanitized_preview": "NEFT CR 4410293857QX7M2A RAZORPAY SOFTWARE PVT LTD SETTLEMENT 2025-05-05"}
+{"obs_id": "obs_bankline00002", "field": "narration", "raw": "NEFT CR 5521 0488 13KD 4N8P RAZORPAY SOFTWARE PVT LTD 2025-05-06", "length": 64, "sanitized_preview": "NEFT CR 5521 0488 13KD 4N8P RAZORPAY SOFTWARE PVT LTD 2025-05-06"}
+{"obs_id": "obs_bankline00003", "field": "narration", "raw": "NEFT-6630175-524RW2T6H-RAZORPAY SOFTWARE PVT-CR", "length": 47, "sanitized_preview": "NEFT-6630175-524RW2T6H-RAZORPAY SOFTWARE PVT-CR"}
+{"obs_id": "obs_bankline00004", "field": "narration", "raw": "BY TRANSFER-NEFT*UTR7712340098BZ9L4C*RAZORPAYSOFT", "length": 49, "sanitized_preview": "BY TRANSFER-NEFT*UTR7712340098BZ9L4C*RAZORPAYSOFT"}
+{"obs_id": "obs_bankline00005", "field": "narration", "raw": "MMT/IMPS/NEFTCR8824501176MF3S7QRZPSETL/2025-05-09", "length": 49, "sanitized_preview": "MMT/IMPS/NEFTCR8824501176MF3S7QRZPSETL/2025-05-09"}
+{"obs_id": "obs_bankline00006", "field": "narration", "raw": "IMPS/9935612287/TJ6V1X/RAZORPAY SOFTWA", "length": 38, "sanitized_preview": "IMPS/9935612287/TJ6V1X/RAZORPAY SOFTWA"}
+{"obs_id": "obs_bankline00007", "field": "narration", "raw": "NEFT CR 3046723398HN8Y5E A/C 50200012345678 RAZORPAY SOFTWARE PVT LTD IFSC HDFC0000123", "length": 86, "sanitized_preview": "NEFT CR 3046723398HN8Y5E A/C 50200012345678 RAZORPAY SOFTWARE PVT LTD IFSC HDFC0000123"}
+{"obs_id": "obs_bankline00008", "field": "narration", "raw": "NEFT-2157834409L-P1G9U-RZP SETTLEMENT 2025-05-12", "length": 48, "sanitized_preview": "NEFT-2157834409L-P1G9U-RZP SETTLEMENT 2025-05-12"}

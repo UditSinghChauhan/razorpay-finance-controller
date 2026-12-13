@@ -684,6 +684,35 @@ describe("the deterministic evidence summary", () => {
     expect(check.ok, JSON.stringify(check)).toBe(true);
   });
 
+  it("cites only this decision's ids, however an invented one is written", () => {
+    const decision = stored.decisionsById.get(decisionId);
+    if (decision === undefined) throw new Error("fixture");
+    const evidence = explainEvidence(stored, decision);
+    const own = evidence.idAllowlist.find((id) => id.startsWith("obs_"));
+    const other = stored.result.evidence.decisions.find((d) => d.decision_id !== decisionId);
+    if (own === undefined || other === undefined) throw new Error("fixture");
+    const check = (next_step: string) =>
+      groundR4(
+        { summary: "Held for review.", why: [], risk: "None stated.", next_step },
+        evidence.evidenceSet,
+        evidence.idAllowlist,
+      );
+
+    expect(check(`Review ${own} and ${own.toUpperCase().slice(0, 4)}${own.slice(4)}.`).ok).toBe(true);
+    expect(check("Agree the order-level and pay-out totals.").ok).toBe(true);
+    for (const stray of [
+      other.decision_id,
+      "setl_BBBBBBBBBBBBBB",
+      "SETL_BBBBBBBBBBBBBB",
+      "Setl_BBBBBBBBBBBBBB",
+      "setl-BBBBBBBBBBBBBB",
+    ]) {
+      const result = check(`Reconcile against ${stray}.`);
+      expect(result.ok, stray).toBe(false);
+      if (!result.ok) expect(result.violations).toContainEqual({ value: stray, path: "$.entity_reference" });
+    }
+  });
+
   it("states ASSAY's own decision and never a different one", () => {
     const decision = stored.decisionsById.get(decisionId);
     if (decision === undefined) throw new Error("fixture");
