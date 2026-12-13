@@ -6,6 +6,7 @@ import {
   type GroundingCheckOutcome,
 } from "../hooks/useAssayApi.js";
 import { EXPLANATION_AUTHORITY_LINE, resolvedModelLine } from "../lib/copy.js";
+import { stateBadge } from "../lib/format.js";
 
 /**
  * "Explain with AI" - the grounded explanation panel.
@@ -61,14 +62,6 @@ function GroundingLine({
 
 function checkLabel(outcome: GroundingCheckOutcome): string {
   return outcome === "pass" ? "passed" : outcome === "fail" ? "failed" : "not reached";
-}
-
-/** The design system's badge for one of §L.1 rule 5's terminal states. */
-function stateBadge(state: string): string {
-  if (state === "RECONCILED") return "badge badge-reconciled";
-  if (state === "EXCEPTION") return "badge badge-exception";
-  if (state === "ABSTAINED") return "badge badge-abstained";
-  return "badge badge-open";
 }
 
 /** The panel's shell: the label, the subtitle, and whatever body it is given. */

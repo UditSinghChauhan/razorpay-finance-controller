@@ -3,9 +3,10 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import { RunRegistry, createApp } from "../src/index.js";
 import { DEMO_DATASET_IDS, type DemoDatasetId } from "../src/datasets.js";
+import { recorder, spans } from "./stand-in-model.js";
 
 /**
- * The four demo periods, driven end to end through the real API.
+ * The demo periods, driven end to end through the real API.
  *
  * **Every figure asserted below was read off a live run before it was written
  * here.** The fixtures were not designed by assuming an outcome and then
@@ -426,9 +427,9 @@ describe("demo-backlog", () => {
 // ---------------------------------------------------------------------------
 
 describe("the four periods drive the controller differently", () => {
-  it("reaches three different stop reasons across the four", () => {
+  it("reaches three different stop reasons across the periods", () => {
     const stops = [...DEMO_DATASET_IDS].map((d) => of(d).trace.stop_reason);
-    expect(stops).toEqual(["ESCALATED", "CLOSED", "ESCALATED", "BUDGET_EXHAUSTED"]);
+    expect(stops).toEqual(["ESCALATED", "CLOSED", "ESCALATED", "BUDGET_EXHAUSTED", "ESCALATED"]);
     expect(new Set(stops).size).toBe(3);
   });
 
@@ -459,5 +460,28 @@ describe("the four periods drive the controller differently", () => {
     expect(baseline.has("SEQ_BUDGET")).toBe(false);
     expect(rulesFired(of("demo-close").trace)).toContain("P1_ALREADY_CLOSED");
     expect(rulesFired(of("demo-backlog").trace)).toContain("SEQ_BUDGET");
+  });
+});
+
+/**
+ * `demo-narrations` offline escalates: the regex reader cannot find six of the
+ * eight references, so six credits open Suspense items. The same statement
+ * with a model reading its narrations (a stand-in here, the committed
+ * recording in the product) is a different period, decided by the same engine.
+ */
+describe("demo-narrations — what reading the narrations changes", () => {
+  it("closes when a model reads the references the offline reader cannot", async () => {
+    const app = createApp({ registry: new RunRegistry({ replay: recorder(spans) }) });
+    const created = await app.request("/runs", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ dataset: "demo-narrations", llm_provider: "replay" }),
+    });
+    expect(created.status).toBe(201);
+    const { run_id } = (await created.json()) as RunCreated;
+    const close = (await (await app.request(`/runs/${run_id}/close`)).json()) as CloseBody;
+    expect(of("demo-narrations").close.period_status).toBe("OPEN");
+    expect(close.period_status).toBe("CLOSED");
+    expect(close.gate.failed_gates).toEqual([]);
   });
 });

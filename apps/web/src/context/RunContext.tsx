@@ -260,7 +260,7 @@ export function RunProvider({ children }: { children: ReactNode }): React.ReactE
       // the thing being reported, and this run's own `loading`/`error` take
       // over from here.
       setRehydrate({ kind: "idle" });
-      const result = await create(id);
+      const result = await create(id, scenarioFor(id)?.llmProvider);
       setRun(result);
       // The pointer is written only after the server has answered, so a failed
       // run never leaves an id behind that would 404 on the next reload.

@@ -38,13 +38,14 @@ import { resolve } from "node:path";
  */
 
 /** The repository root, from this module's own location. */
-const REPO_ROOT = resolve(import.meta.dirname, "..", "..", "..");
+export const REPO_ROOT = resolve(import.meta.dirname, "..", "..", "..");
 
 export const DEMO_DATASET_IDS = Object.freeze([
   "demo-500",
   "demo-close",
   "demo-multi",
   "demo-backlog",
+  "demo-narrations",
 ] as const);
 
 export type DemoDatasetId = (typeof DEMO_DATASET_IDS)[number];
@@ -55,6 +56,7 @@ const RELATIVE_PATHS: Readonly<Record<DemoDatasetId, string>> = Object.freeze({
   "demo-close": "demo/demo-close/observations.jsonl",
   "demo-multi": "demo/demo-multi/observations.jsonl",
   "demo-backlog": "demo/demo-backlog/observations.jsonl",
+  "demo-narrations": "demo/demo-narrations/observations.jsonl",
 });
 
 export function isDemoDatasetId(value: string): value is DemoDatasetId {
