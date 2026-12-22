@@ -3,6 +3,7 @@ import type { GroundTruth } from "@assay/generator";
 
 import { CliError, EXIT } from "../errors.js";
 import { decodeJsonl } from "./jsonl.js";
+import { arrayField, asObject, integerField, stringField } from "./fields.js";
 
 /**
  * Reading `bench/<split>/<seed>/ground_truth.jsonl` **for the scorer**.
@@ -55,40 +56,6 @@ const WHAT = "ground truth record";
 // ---------------------------------------------------------------------------
 // Field checks
 // ---------------------------------------------------------------------------
-
-function asObject(value: unknown, where: string): Record<string, unknown> {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    throw new TypeError(`${where}: expected a JSON object.`);
-  }
-  return value as Record<string, unknown>;
-}
-
-function arrayField(record: Record<string, unknown>, field: string, where: string): unknown[] {
-  const value = record[field];
-  if (!Array.isArray(value)) {
-    throw new TypeError(`${where}: ${field} must be an array (DATA_MODEL.md §1).`);
-  }
-  return value;
-}
-
-function stringField(record: Record<string, unknown>, field: string, where: string): string {
-  const value = record[field];
-  if (typeof value !== "string" || value === "") {
-    throw new TypeError(`${where}: ${field} must be a non-empty string (DATA_MODEL.md §1).`);
-  }
-  return value;
-}
-
-function integerField(record: Record<string, unknown>, field: string, where: string): number {
-  const value = record[field];
-  if (typeof value !== "number" || !Number.isSafeInteger(value)) {
-    throw new TypeError(
-      `${where}: ${field} must be a safe integer. DECISION_BRIEF.md §L.1 rule 1 admits no ` +
-        `floating point anywhere, JSON included.`,
-    );
-  }
-  return value;
-}
 
 // ---------------------------------------------------------------------------
 // One record

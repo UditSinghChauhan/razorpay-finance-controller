@@ -138,7 +138,7 @@ describe("no I/O, no clock, no randomness — ARCHITECTURE §3", () => {
     // ledger Layer B between `engine S1-S3` and `engine S4-S5` precisely so
     // this is available, and calls journal.ts "a pure posting function".
     // No persistence, no write path, no ValidatedDecision -- S5 owns that.
-    expect(deps).toEqual(["@assay/domain", "@assay/ledger", "@assay/money"]);
+    expect(deps).toEqual(["@assay/domain", "@assay/ledger"]);
   });
 });
 

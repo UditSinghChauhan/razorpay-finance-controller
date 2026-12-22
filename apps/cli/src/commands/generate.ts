@@ -1,10 +1,11 @@
 import {
-  SEED_BLOCKS, blockOf, buildDataset, mergeReconReports,
+  SEED_BLOCKS, buildDataset, mergeReconReports,
   type GeneratedDataset, type Split,
 } from "@assay/generator";
 
 import { requireFlag, requireSeeds, stringFlag } from "../args.js";
 import { UsageError } from "../errors.js";
+import { checkSeed, readSplit } from "../split.js";
 import { encodeJsonl } from "../artifacts/jsonl.js";
 import { join } from "../fs/io.js";
 import { SEAL_TAG, checkSealTag } from "../seal-tag.js";
@@ -71,13 +72,6 @@ const GROUND_TRUTH = "ground_truth.jsonl";
 const UNTRUSTED_TEXT = "untrusted_text.jsonl";
 const RECON_REPORT = "recon_report.jsonl";
 
-function readSplit(raw: string): Split {
-  if (raw === "train" || raw === "dev" || raw === "test") return raw;
-  throw new UsageError(
-    `--split must be train, dev or test; received ${JSON.stringify(raw)}.`,
-  );
-}
-
 /**
  * `§6.1`'s bar on `--split test`, and `M45`'s attestation.
  *
@@ -130,22 +124,6 @@ function declaredSeeds(split: Split): readonly number[] {
  * Checked here rather than in the parser for the reason `args.ts` gives: a parser
  * that also validated would be a second place the frozen table is interpreted.
  */
-function checkSeed(seed: number, split: Split): void {
-  const block = blockOf(seed);
-  if (block === null) {
-    throw new UsageError(
-      `seed ${String(seed)} appears in no row of PREREGISTRATION.md §6.1's split table. ` +
-        `A benchmark dataset is generated only at a declared seed.`,
-    );
-  }
-  if (block.split !== split) {
-    throw new UsageError(
-      `PREREGISTRATION.md §6.1 assigns seed ${String(seed)} to the ${block.split} split, not ` +
-        `${split}. The split table is frozen and is not overridden from the command line.`,
-    );
-  }
-}
-
 async function run(context: CommandContext): Promise<void> {
   const split = readSplit(requireFlag(context.args, "split"));
   const attested = stringFlag(context.args, "seal-tag");

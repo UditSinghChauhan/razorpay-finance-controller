@@ -34,7 +34,7 @@ import {
 import {
   AMB1_PAIR_COUNT, AMB2_PAIR_COUNT, AMB3_PAIR_COUNT, AMB4_PAIR_COUNT, AMB5_DAY_COUNT,
   BEN1_DAY_COUNT, BEN2_DAY_COUNT, BEN3_DAY_COUNT,
-  COMPOSITION, F05_SELECTED_SETTLEMENTS, F06_PAIR_COUNT,
+  COMPOSITION, F06_PAIR_COUNT,
   PARTIAL_REFUND_COUNT, T_PLUS_1_BATCHES, T_PLUS_3_BATCHES, evenSplit, realize,
 } from "./composition.js";
 import { CARD_ISSUER_SET } from "./conventions.js";
@@ -1270,6 +1270,3 @@ function requireIndex<T>(values: readonly T[], index: number, what: string): T {
   if (value === undefined) throw new RangeError(`simulate: ${what}[${String(index)}] is out of range`);
   return value;
 }
-
-/** Re-exported for `F05` selection, which reads settlements "in canonical (ascending seq) order". */
-export const F05_SELECTED_SETTLEMENT_COUNT = F05_SELECTED_SETTLEMENTS;

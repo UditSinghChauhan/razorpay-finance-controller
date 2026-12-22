@@ -1,5 +1,5 @@
 import { CONSISTENCY_DRAW_SEED, consistencyGate, drawPairs } from "@assay/eval";
-import { SEED_BLOCKS, blockOf, SPEC_VERSION, type Split } from "@assay/generator";
+import { SEED_BLOCKS, SPEC_VERSION, type Split } from "@assay/generator";
 import { completenessGate, labelAll, oracleContext } from "@assay/oracle";
 
 import { requireFlag, requireSeeds, stringFlag } from "../args.js";
@@ -10,6 +10,7 @@ import {
   type ConsistencyReport, type OracleGateReport,
 } from "../artifacts/gate.js";
 import { CliError, EXIT, UsageError } from "../errors.js";
+import { checkSeed, readSplit } from "../split.js";
 import { join } from "../fs/io.js";
 import type { Command, CommandContext } from "./types.js";
 
@@ -118,27 +119,6 @@ function refuseSealed(context: CommandContext): void {
       `flag refusal cannot be reached by a gate call site that happens to open the file ` +
       `(DECISION_BRIEF.md §A.41). §9 step 3 invokes this command without the flag.`,
   );
-}
-
-function readSplit(raw: string): Split {
-  if (raw === "train" || raw === "dev" || raw === "test") return raw;
-  throw new UsageError(`--split must be train, dev or test; received ${JSON.stringify(raw)}.`);
-}
-
-/** `§6.1`'s split table is the sole authority; `blockOf` is its only reader. */
-function checkSeed(seed: number, split: Split): void {
-  const block = blockOf(seed);
-  if (block === null) {
-    throw new UsageError(
-      `seed ${String(seed)} appears in no row of PREREGISTRATION.md §6.1's split table.`,
-    );
-  }
-  if (block.split !== split) {
-    throw new UsageError(
-      `PREREGISTRATION.md §6.1 assigns seed ${String(seed)} to the ${block.split} split, not ` +
-        `${split}. The split table is frozen and is not overridden from the command line.`,
-    );
-  }
 }
 
 /**
