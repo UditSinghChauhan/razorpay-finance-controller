@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 
 import { CliError, EXIT } from "../errors.js";
@@ -83,24 +83,6 @@ export function readLines(request: ReadRequest): readonly string[] {
 export function exists(request: ReadRequest): boolean {
   assertReadable(request.path, request.zone);
   return existsSync(request.path);
-}
-
-/**
- * Every `*.jsonl` file directly under `dir`, sorted.
- *
- * Sorted rather than in `readdir` order: `DATA_MODEL.md §16` forbids any result
- * that depends on *"iteration order over an unordered collection"* from
- * entering a hashed body, and a directory listing is exactly that.
- */
-export function listJsonl(dir: string): readonly string[] {
-  try {
-    return readdirSync(dir)
-      .filter((entry) => entry.endsWith(".jsonl"))
-      .sort()
-      .map((entry) => join(dir, entry));
-  } catch (cause) {
-    throw new SourceReadError(dir, cause instanceof Error ? cause.message : String(cause));
-  }
 }
 
 /** Whether a path names a directory. */

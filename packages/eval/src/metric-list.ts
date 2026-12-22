@@ -51,9 +51,7 @@ export interface FrozenMetric {
   /**
    * Whether this package computes the metric today, and what blocks it if not.
    *
-   * `null` means computed here. A string names the dependency that does not
-   * exist yet — `DECISION_BRIEF.md §L.2` places `api`, `web` and the sealed run
-   * after `eval`, and `ledger` Layer B's close gate is unwritten. Recording the
+   * `null` means computed here. A string names what blocks it. Recording the
    * blocker as data keeps `README.md` and the code from drifting apart, and
    * stops a missing number from being mistaken for a zero.
    */

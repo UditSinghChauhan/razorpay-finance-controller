@@ -8,7 +8,7 @@ import {
   type RunConfig,
   type ScoredLlmMode,
 } from "@assay/eval";
-import { SEED_BLOCKS, blockOf, type Split } from "@assay/generator";
+import { SEED_BLOCKS, type Split } from "@assay/generator";
 
 import { ALL, boolFlag, requireFlag, requireSeeds, stringFlag } from "../args.js";
 import { loadGroundTruth } from "../artifacts/ground-truth.js";
@@ -55,6 +55,7 @@ import {
 } from "../bench/scorer.js";
 import { NO_SWEEPS, runSweeps, type AgentSweeps } from "../bench/sweep.js";
 import { CliError, EXIT, UsageError } from "../errors.js";
+import { checkSeed, readSplit } from "../split.js";
 import { isDirectory, join } from "../fs/io.js";
 import { DEFAULT_REPLAY_CACHE_DIR } from "../providers.js";
 import type { Command, CommandContext } from "./types.js";
@@ -610,31 +611,6 @@ async function execute(
     exception_class_confusion_state: M54_METRIC_10_NOT_COMPUTABLE,
   });
   return Object.freeze({ base, cost });
-}
-
-/** `PREREGISTRATION.md §6.1`'s splits, read rather than assumed. */
-function readSplit(raw: string): Split {
-  if (raw === "train" || raw === "dev" || raw === "test") return raw;
-  throw new UsageError(
-    `--split: ${JSON.stringify(raw)} is not one of PREREGISTRATION.md §6.1's splits ` +
-      `(train, dev, test).`,
-  );
-}
-
-/** A seed outside `§6.1`'s block for its split is refused, never renamed. */
-function checkSeed(seed: number, split: Split): void {
-  const block = blockOf(seed);
-  if (block === null) {
-    throw new UsageError(
-      `seed ${String(seed)} appears in no row of PREREGISTRATION.md §6.1's split table.`,
-    );
-  }
-  if (block.split !== split) {
-    throw new UsageError(
-      `PREREGISTRATION.md §6.1 assigns seed ${String(seed)} to the ${block.split} split, not ` +
-        `${split}. The split table is frozen and is not overridden from the command line.`,
-    );
-  }
 }
 
 /** `EVALUATION_SPEC.md §2`: only `replay` and `offline` produce a scored run. */

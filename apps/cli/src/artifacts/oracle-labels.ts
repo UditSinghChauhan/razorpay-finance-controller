@@ -1,6 +1,7 @@
 import { AMBIGUITY_LABELS, type AmbiguityLabel, type OracleLabel } from "@assay/oracle";
 
 import { decodeJsonl } from "./jsonl.js";
+import { asObject, integerField, stringField } from "./fields.js";
 
 /**
  * Reading `bench/<split>/<seed>/oracle_labels.jsonl` **for the scorer**.
@@ -36,32 +37,6 @@ import { decodeJsonl } from "./jsonl.js";
 
 /** What one malformed record is called in a refusal. */
 const WHAT = "oracle label record";
-
-function asObject(value: unknown, where: string): Record<string, unknown> {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    throw new TypeError(`${where}: expected a JSON object.`);
-  }
-  return value as Record<string, unknown>;
-}
-
-function stringField(record: Record<string, unknown>, field: string, where: string): string {
-  const value = record[field];
-  if (typeof value !== "string" || value === "") {
-    throw new TypeError(`${where}: ${field} must be a non-empty string.`);
-  }
-  return value;
-}
-
-function integerField(record: Record<string, unknown>, field: string, where: string): number {
-  const value = record[field];
-  if (typeof value !== "number" || !Number.isSafeInteger(value)) {
-    throw new TypeError(
-      `${where}: ${field} must be a safe integer. DECISION_BRIEF.md §L.1 rule 1 admits no ` +
-        `floating point anywhere, JSON included.`,
-    );
-  }
-  return value;
-}
 
 /**
  * Read one `oracle_labels.jsonl` line into the `OracleLabel` the scorer consumes.

@@ -620,7 +620,7 @@ describe("no forbidden reverse dependency appears", () => {
 
   it("adds no dependency to any package Phase 2 touched", () => {
     // The wiring is exports, not edges: no manifest gained a dependency.
-    expect(deps("engine")).toEqual(["@assay/domain", "@assay/ledger", "@assay/money"]);
+    expect(deps("engine")).toEqual(["@assay/domain", "@assay/ledger"]);
   });
 
   it("declares the S0 subpath so the quarantine stays separately bannable", () => {
