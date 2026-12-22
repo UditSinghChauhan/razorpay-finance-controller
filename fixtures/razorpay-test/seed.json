@@ -1,0 +1,37 @@
+[
+  {
+    "key": "plain",
+    "link_id": "plink_UFFJI21mysOFSk",
+    "order_id": "order_UFFNAmEcDWEV9N",
+    "payment_id": "pay_UFGgZn6qBmooXH",
+    "refund_id": null
+  },
+  {
+    "key": "same-amount-a",
+    "link_id": "plink_UFFJJFTn9CYqYe",
+    "order_id": "order_UFFSGYk32vjWNp",
+    "payment_id": "pay_UFGhuiRg6wRnRO",
+    "refund_id": null
+  },
+  {
+    "key": "same-amount-b",
+    "link_id": "plink_UFFJJpHjp8Rcl8",
+    "order_id": "order_UFFSu8jQ0x8OHw",
+    "payment_id": "pay_UFGjHkN4YqbwhY",
+    "refund_id": null
+  },
+  {
+    "key": "full-refund",
+    "link_id": "plink_UFFJKJkshg6hkk",
+    "order_id": "order_UFFTLavP6ksl7q",
+    "payment_id": "pay_UFGkblIMbAssZV",
+    "refund_id": "rfnd_UFHWkUJbZxi54S"
+  },
+  {
+    "key": "partial-refund",
+    "link_id": "plink_UFFJKuJs0ccK7Q",
+    "order_id": "order_UFFTlSBvP1HJJw",
+    "payment_id": "pay_UFGmO8i4xZDufn",
+    "refund_id": "rfnd_UFHWmGMSUqL4UJ"
+  }
+]
