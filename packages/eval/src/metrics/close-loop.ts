@@ -22,10 +22,8 @@
  * {@link closeLoop} reports both figures rather than replacing one with the
  * other.
  *
- * **`close-gate.ts` and `close.ts` do not exist yet.** `packages/ledger`'s own
- * header records it: *"`close-gate.ts` and `close.ts` follow, and are
- * deliberately absent rather than stubbed."* `run.ts`'s `CloseOutcome` is the
- * typed boundary that absence leaves; nothing here fabricates the missing side.
+ * The producer is `packages/ledger`'s `close-gate.ts` and `close.ts`;
+ * `run.ts`'s `CloseOutcome` is the typed boundary between the two.
  */
 
 import { LEGACY_MAX_UNRESOLVED_ABS_PAISE, MAX_UNRESOLVED_RATIO_BPS } from "../frozen.js";

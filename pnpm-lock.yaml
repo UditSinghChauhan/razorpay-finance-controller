@@ -156,9 +156,6 @@ importers:
       '@assay/ledger':
         specifier: workspace:*
         version: link:../ledger
-      '@assay/money':
-        specifier: workspace:*
-        version: link:../money
 
   packages/eval:
     dependencies:

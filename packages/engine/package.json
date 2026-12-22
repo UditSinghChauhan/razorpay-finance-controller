@@ -13,7 +13,6 @@
   },
   "dependencies": {
     "@assay/domain": "workspace:*",
-    "@assay/ledger": "workspace:*",
-    "@assay/money": "workspace:*"
+    "@assay/ledger": "workspace:*"
   }
 }

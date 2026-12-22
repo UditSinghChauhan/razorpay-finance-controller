@@ -445,20 +445,6 @@ export const AUTHORITY_ONE_LINE =
   "ASSAY decides. The Controller chooses what to inspect next. The explanation model describes " +
   "a decision already made.";
 
-/**
- * The explanation layer's name in generic copy, and why it is not a brand.
- *
- * `apps/api/src/explain/config.ts` resolves the provider at request time from
- * `ASSAY_EXPLAIN_PROVIDER`, defaulting to `anthropic` and supporting `gemini`.
- * Naming either one in standing copy states a fact about the server that the
- * server did not report, and on a default-configured process it contradicts the
- * explanation panel's own footer, which prints the provider that actually
- * answered. Every generic surface therefore says "the explanation model", and
- * the concrete provider and model id appear only where the response supplies
- * them — see {@link resolvedModelLine}.
- */
-export const EXPLANATION_MODEL_NOUN = "the explanation model";
-
 /** The authority sentence the explanation panel carries on every branch. */
 export const EXPLANATION_AUTHORITY_LINE =
   "ASSAY made the decision. The explanation model describes the verified evidence, and can " +

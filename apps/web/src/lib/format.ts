@@ -45,11 +45,6 @@ export function formatPaise(paise: number, compact = false): string {
   return `\u20b9${paise < 0 ? '-' : ''}${formatted}.${dec}`;
 }
 
-/** Format a coverage ratio as percentage with 1 decimal. */
-export function formatPct(ratio: number): string {
-  return `${(ratio * 100).toFixed(1)}%`;
-}
-
 /** Format a count integer with Indian grouping. */
 export function formatCount(n: number): string {
   return new Intl.NumberFormat('en-IN').format(n);
@@ -62,19 +57,6 @@ export function formatTimestamp(secs: number): string {
     timeStyle: 'short',
     timeZone: 'Asia/Kolkata',
   });
-}
-
-/** Truncate a long ID for display. */
-export function shortId(id: string, len = 16): string {
-  return id.length > len ? `${id.slice(0, len)}\u2026` : id;
-}
-
-/** Age in hours from unix timestamp. */
-export function ageHours(createdAt: number): string {
-  const h = (Date.now() / 1000 - createdAt) / 3600;
-  if (h < 1) return `${Math.round(h * 60)}m ago`;
-  if (h < 24) return `${Math.round(h)}h ago`;
-  return `${Math.round(h / 24)}d ago`;
 }
 
 /**

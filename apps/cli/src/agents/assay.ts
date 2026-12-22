@@ -103,7 +103,6 @@ import type { ProbeLoopState } from "@assay/probe";
 import { valueOf } from "../values.js";
 
 import { resolveConfig } from "../config.js";
-import { AgentUnavailableError } from "../errors.js";
 import { runProbeLoop, type ProbeEventDraft } from "../probe/run.js";
 import type { ProbeExecutor } from "../probe/surface.js";
 import { buildProvider } from "../providers.js";
@@ -199,38 +198,6 @@ import { buildProvider } from "../providers.js";
  *   (`I9`, metric 23). `§16` excludes `ts` from the hashed body in any case;
  *   what determinism buys here is a reported close period that does not drift.
  */
-
-// ---------------------------------------------------------------------------
-// The blocker the three ablations still report
-// ---------------------------------------------------------------------------
-
-/**
- * The blocker `ASSAY`'s three ablations share.
- *
- * Shared rather than repeated because `§3.2`'s *"exactly one respect"* is a
- * property of the code: an ablation that named a different set of missing
- * dependencies would already differ from `ASSAY` in a second respect.
- *
- * `ASSAY` itself no longer raises it — the pipeline above is composed — and this
- * stays because `a1.ts`, `a2.ts` and `a3.ts` each remove one component from that
- * pipeline and no removal is built. `A3-NOLLM` is `§3.2`'s *"literally `ASSAY
- * --llm=offline`"* and is the nearest of the three to being reachable; which
- * flag reaches which agent is the runner's decision and is not taken here.
- */
-export function assayPipelineBlocker(
-  agentId: string,
-  removed: string | null,
-): AgentUnavailableError {
-  return new AgentUnavailableError(
-    agentId,
-    "packages/domain (S0), packages/engine (the S1->S2 seam), packages/ledger " +
-      "(the write path and the G1-G5 close gate)",
-    "ARCHITECTURE.md §3, §10; DECISION_BRIEF.md §L.1 rule 4, §L.2; " +
-      "RECONCILIATION_SPEC.md §10.1",
-    `${removed === null ? "ASSAY" : `${agentId}, which is ASSAY with ${removed} removed,`} ` +
-      `composes stages this app does not own and the removal itself is not built.`,
-  );
-}
 
 // ---------------------------------------------------------------------------
 // Identifiers — DATA_MODEL.md §0 rule 3's prefixes over a content digest

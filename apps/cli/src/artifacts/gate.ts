@@ -1,6 +1,7 @@
 import type { Observation } from "@assay/domain";
 import type { ConsistencyResult } from "@assay/eval";
 import { memberContribution, type CompletenessResult, type TrueAllocation } from "@assay/oracle";
+import { asObject } from "./fields.js";
 
 /**
  * `bench/<split>/<seed>/oracle_gate.json` — the `PREREGISTRATION.md §5.3` gate
@@ -153,13 +154,6 @@ export function readTruthRow(value: unknown): TruthRow {
       }),
     ),
   });
-}
-
-function asObject(value: unknown, what: string): Record<string, unknown> {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    throw new TypeError(`${what}: expected a JSON object.`);
-  }
-  return value as Record<string, unknown>;
 }
 
 /**

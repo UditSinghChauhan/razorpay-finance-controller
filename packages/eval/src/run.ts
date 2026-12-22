@@ -21,8 +21,7 @@
  * **Nothing here is computed by this package.** An agent produces it. The one
  * exception is documented where it occurs: {@link CloseOutcome} is produced by
  * the close gate, which `ARCHITECTURE.md §8` and `DECISION_BRIEF.md §L.2` place
- * in `packages/ledger` **Layer B** (`close-gate.ts`, `close.ts`) — modules that
- * do not exist yet. `packages/eval` **consumes** a close outcome and does not
+ * in `packages/ledger` **Layer B** (`close-gate.ts`, `close.ts`). `packages/eval` **consumes** a close outcome and does not
  * compute one; re-deriving `G1`-`G5` here would make the gate and its own check
  * one implementation, which is the defect `ARCHITECTURE.md §7.2` exists to
  * prevent for the constraints and holds equally for the close gate.

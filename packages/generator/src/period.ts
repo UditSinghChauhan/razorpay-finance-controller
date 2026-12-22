@@ -99,14 +99,6 @@ export function dayOf(instant: number): number {
   return Math.floor((instant - PERIOD_FROM) / SECONDS_PER_DAY) + 1;
 }
 
-/** `YYYY-MM-DD` in IST for an instant. Used only inside quarantined free text. */
-export function istDateString(instant: number): string {
-  const shifted = new Date((instant + PERIOD.ist_offset_seconds) * 1000);
-  const y = shifted.getUTCFullYear();
-  const m = String(shifted.getUTCMonth() + 1).padStart(2, "0");
-  const d = String(shifted.getUTCDate()).padStart(2, "0");
-  return `${String(y)}-${m}-${d}`;
-}
 
 /** `{ year: "YYYY", month: "MM" }` in IST — the receipt's period stamp (`§4.2`). */
 export function istYearMonth(instant: number): { year: string; month: string } {
