@@ -197,3 +197,32 @@ describe("the snapshot", () => {
     expect(() => parseSnapshot({ ...snapshot, orders: [] })).toThrow(/names an order it does not hold/);
   });
 });
+
+// The committed recording: real test-mode objects, read once through the reader.
+describe("the committed test-mode recording", () => {
+  it("parses strictly, links up, and matches every seed case's amounts", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { loadSnapshot, RAZORPAY_FIXTURE_DIR } = await import("../src/razorpay/snapshot.js");
+    const { SEED_CASES } = await import("../src/razorpay/seed.js");
+    const root = new URL(`../../../${RAZORPAY_FIXTURE_DIR}/`, import.meta.url);
+    const snapshot = loadSnapshot(new URL("snapshot.json", root).pathname);
+    if (snapshot === null) throw new Error("snapshot.json is missing");
+    const seed = JSON.parse(readFileSync(new URL("seed.json", root), "utf8")) as {
+      key: string; order_id: string; payment_id: string; refund_id: string | null;
+    }[];
+    expect(seed.map((e) => e.key)).toEqual(SEED_CASES.map((c) => c.key));
+    for (const c of SEED_CASES) {
+      const e = seed.find((s) => s.key === c.key);
+      const order = snapshot.orders.find((o) => o.id === e?.order_id);
+      const payment = snapshot.payments.find((p) => p.id === e?.payment_id);
+      expect(order).toMatchObject({ amount: c.amount_paise, amount_paid: c.amount_paise, status: "paid" });
+      expect(payment).toMatchObject({ order_id: order?.id, amount: c.amount_paise, captured: true, amount_refunded: c.refund_paise ?? 0 });
+      const refund = snapshot.refunds.find((r) => r.id === e?.refund_id);
+      if (c.refund_paise === null) expect(e?.refund_id).toBeNull();
+      else expect(refund).toMatchObject({ payment_id: payment?.id, amount: c.refund_paise, status: "processed" });
+    }
+    // Razorpay keeps a partly refunded payment "captured" and marks a fully refunded one "refunded".
+    expect(snapshot.payments.map((p) => p.status).sort()).toEqual(["captured", "captured", "captured", "captured", "refunded"]);
+  });
+});
+

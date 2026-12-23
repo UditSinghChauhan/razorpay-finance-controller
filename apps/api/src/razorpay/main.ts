@@ -30,7 +30,7 @@ try {
     write(SEED, step.entries);
     const done = step.entries.length - step.unpaid.length;
     out(`${String(done)} of ${String(step.entries.length)} cases paid; ids in ${RAZORPAY_FIXTURE_DIR}/seed.json`);
-    for (const u of step.unpaid) out(`pay ${u.key}: ${u.url}  (UPI id success@razorpay)`);
+    for (const u of step.unpaid) out(`pay ${u.key}: ${u.url}  (Netbanking, then Success on the demo bank page)`);
     out(step.unpaid.length === 0 ? "next: pnpm run razorpay:record" : "then run pnpm run razorpay:seed again");
   } else if (command === "record") {
     const snapshot = await recordSnapshot(razorpayReader({ credentials }), readSeed());

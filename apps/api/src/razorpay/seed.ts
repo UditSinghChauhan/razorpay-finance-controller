@@ -5,9 +5,9 @@ import { RAZORPAY_API_BASE, RazorpayError, type RazorpayTestCredentials } from "
  * Razorpay. It is a setup step the owner runs by hand with test keys; no run
  * and no API route reaches it, and the reader in `client.ts` stays GET-only.
  *
- * Each case is a Payment Link the owner pays in the browser with Razorpay's
- * test UPI id `success@razorpay`, because test mode has no API that creates a
- * captured payment. Two cases share an amount on purpose: the synthetic
+ * Each case is a Payment Link the owner pays in the browser with a test method
+ * (Netbanking, then "Success" on Razorpay's demo bank page), because test mode
+ * has no API that creates a captured payment. Two cases share an amount on purpose: the synthetic
  * benchmark never produces two settlements of the same amount, and real data
  * should show how ASSAY handles that.
  */
