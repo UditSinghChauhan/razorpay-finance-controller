@@ -4,7 +4,7 @@ import {
   runAssayAblation,
   runAssayComposedFull,
   type AssayComposeOptions,
-  type ComposedRun,
+  type AssayRunResult,
 } from "./assay.js";
 import type { SweepParameters } from "./sweep-runner.js";
 
@@ -106,6 +106,6 @@ export const a1Agent: Agent = {
  * `§5.1`: *"`B0`, `B1`, `B2` and `A2` are single points … ASSAY and `A1` are
  * curves."* This is the second of the two.
  */
-export function a1Swept(input: AgentInput, sweep: SweepParameters): Promise<ComposedRun> {
+export function a1Swept(input: AgentInput, sweep: SweepParameters): Promise<AssayRunResult> {
   return runAssayComposedFull(input, optionsFor(sweep));
 }
