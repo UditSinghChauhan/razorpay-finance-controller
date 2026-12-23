@@ -34,6 +34,8 @@ registerHooks({
   },
 });
 
-// `assay-api agent record|report` is the run-loop recorder (src/agent/main.ts);
+// `assay-api agent record|report` is the run-loop recorder (src/agent/main.ts),
+// `assay-api razorpay seed|record` the test-mode setup (src/razorpay/main.ts);
 // anything else starts the server.
-await import(process.argv[2] === "agent" ? "../src/agent/main.ts" : "../src/main.ts");
+const ENTRY = { agent: "../src/agent/main.ts", razorpay: "../src/razorpay/main.ts" };
+await import(ENTRY[process.argv[2]] ?? "../src/main.ts");
