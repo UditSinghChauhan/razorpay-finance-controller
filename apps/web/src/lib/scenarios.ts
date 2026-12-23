@@ -88,6 +88,14 @@ export const DEMO_SCENARIOS: readonly DemoScenario[] = Object.freeze([
       "Eight bank credits whose reference sits in free-text narrations written the ways real " +
       "statements write them: spaced, split, glued to other words.",
   }),
+  Object.freeze({
+    id: "demo-razorpay",
+    label: "Razorpay test mode",
+    evidence: "Real test-mode payments; two same-amount credits with no reference",
+    description:
+      "Five payments and two refunds recorded from Razorpay's test mode, settled in three " +
+      "batches. Two batches settle the same amount, and their bank credits name no reference.",
+  }),
 ]);
 
 /** The default period, and the one `PROJECT_SPEC.md §10`'s demo script names. */

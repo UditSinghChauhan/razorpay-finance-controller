@@ -18,6 +18,7 @@
     "agent:report": "node --env-file-if-exists=.env --experimental-transform-types --disable-warning=ExperimentalWarning apps/api/bin/assay-api.mjs agent report",
     "razorpay:seed": "node --env-file-if-exists=.env --experimental-transform-types --disable-warning=ExperimentalWarning apps/api/bin/assay-api.mjs razorpay seed",
     "razorpay:record": "node --env-file-if-exists=.env --experimental-transform-types --disable-warning=ExperimentalWarning apps/api/bin/assay-api.mjs razorpay record",
+    "razorpay:demo": "node --env-file-if-exists=.env --experimental-transform-types --disable-warning=ExperimentalWarning apps/api/bin/assay-api.mjs razorpay demo",
     "verify:determinism": "node scripts/verify-determinism.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json && pnpm --filter @assay/web typecheck",
     "lint": "eslint .",

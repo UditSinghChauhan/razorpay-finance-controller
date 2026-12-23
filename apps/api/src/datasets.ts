@@ -46,6 +46,7 @@ export const DEMO_DATASET_IDS = Object.freeze([
   "demo-multi",
   "demo-backlog",
   "demo-narrations",
+  "demo-razorpay",
 ] as const);
 
 export type DemoDatasetId = (typeof DEMO_DATASET_IDS)[number];
@@ -57,6 +58,7 @@ const RELATIVE_PATHS: Readonly<Record<DemoDatasetId, string>> = Object.freeze({
   "demo-multi": "demo/demo-multi/observations.jsonl",
   "demo-backlog": "demo/demo-backlog/observations.jsonl",
   "demo-narrations": "demo/demo-narrations/observations.jsonl",
+  "demo-razorpay": "demo/demo-razorpay/observations.jsonl",
 });
 
 export function isDemoDatasetId(value: string): value is DemoDatasetId {
