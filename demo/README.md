@@ -205,3 +205,34 @@ model answer can).
 Every boundary above holds: it is hand-built, has no ground truth and is never
 scored. The claim that the search links messy narrations with nothing wrong is
 judged on the `bench-v2` messy sets, which do have ground truth.
+
+## `demo-razorpay/` — real Razorpay test-mode objects
+
+*Added 2026-12-23. Rebuild it with `pnpm run razorpay:demo`; it needs no key.*
+
+The orders, payments and refunds are the real test-mode objects recorded in
+`fixtures/razorpay-test/snapshot.json`: five Payment Links paid on Razorpay's
+test checkout, a full refund of one and a partial refund of another. Their
+payloads are copied unchanged, and a test checks that.
+
+Test mode returns no settlements, so the rest is ASSAY's own, built by
+`apps/api/src/razorpay/demo.ts`. Each payment and refund gets a recon row at
+Razorpay's standard fee (2% plus 18% GST on the fee). The rows settle in three
+batches, and each batch lands as one bank credit:
+
+```
+  batch 01  plain + full-refund + partial-refund, both refunds netted  bank credit repeats its UTR
+  batch 02  same-amount-a  ₹1,299 → ₹1,268.34 net                      bank credit names no reference
+  batch 03  same-amount-b  ₹1,299 → ₹1,268.34 net, one day later       bank credit names no reference
+```
+
+Everything goes through the real `S0` ingest, and any rejected record fails
+the build. The run reconciles batch 01 end to end, refunds included. The two
+equal credits stay as `E03` exceptions and the controller escalates both:
+ASSAY never links a bank credit on amount alone (`PREREGISTRATION.md §10`
+V18: a UTR match is the only route by which a bank line reconciles), so neither
+credit can be matched to the wrong settlement. `apps/api/tests/scenarios.test.ts` asserts
+that outcome.
+
+Every boundary above holds: it is a demo period with no ground truth, never
+scored, and not evidence for any rate.

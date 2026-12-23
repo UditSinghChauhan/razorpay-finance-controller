@@ -26,13 +26,14 @@ import { DEMO_DATASET_IDS, isDemoDatasetId, observationsPathFor } from "../src/d
 const ROOT = resolve(import.meta.dirname, "..", "..", "..");
 
 describe("the allowlist admits demo fixtures and nothing else", () => {
-  it("holds the four controller periods and the narrated bank statement", () => {
+  it("holds the four controller periods, the narrated statement and the Razorpay test-mode period", () => {
     expect([...DEMO_DATASET_IDS].sort()).toEqual([
       "demo-500",
       "demo-backlog",
       "demo-close",
       "demo-multi",
       "demo-narrations",
+      "demo-razorpay",
     ]);
   });
 

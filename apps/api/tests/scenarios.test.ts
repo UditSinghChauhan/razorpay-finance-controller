@@ -36,6 +36,8 @@ interface RunCreated {
   readonly dataset: string;
   readonly observation_count: number;
   readonly summary: {
+    readonly observation_states: Readonly<Record<string, number>>;
+    readonly abstentions: number;
     readonly period_status: string;
     readonly unresolved_value_paise: number;
     readonly batch_value_paise: number | null;
@@ -491,5 +493,39 @@ describe("demo-narrations — the engine reads what the tokenizer cannot", () =>
     const close = (await (await app.request(`/runs/${run_id}/close`)).json()) as CloseBody;
     expect(close.period_status).toBe("CLOSED");
     expect(close.gate.failed_gates).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// demo-razorpay — the real test-mode objects, settled around them
+// ---------------------------------------------------------------------------
+
+describe("demo-razorpay — real test-mode payments and refunds", () => {
+  it("reconciles the batch whose bank credit carries its UTR, refunds included", () => {
+    const { created } = of("demo-razorpay");
+    // 25 observations: 10 orders and payments are REFERENCE; of the other 15,
+    // only the two unreferenced bank credits are left unexplained.
+    expect(created.observation_count).toBe(25);
+    expect(created.summary.observation_states).toEqual({ RECONCILED: 13, REFERENCE: 10, EXCEPTION: 2 });
+    expect(created.summary.abstentions).toBe(0);
+  });
+
+  it("leaves both same-amount credits with no reference to a person, matching neither on amount", () => {
+    const { close, queue } = of("demo-razorpay");
+    expect(close.period_status).toBe("OPEN");
+    expect(queue.items.map((i) => [i.entity_id, i.exception_class, i.value_paise])).toEqual([
+      ["bnk_RZPDEMOBATCH02", "E03_BANK_CREDIT_UNMATCHED", 126_834],
+      ["bnk_RZPDEMOBATCH03", "E03_BANK_CREDIT_UNMATCHED", 126_834],
+    ]);
+    expect(close.unresolved_value_paise).toBe(2 * 126_834);
+  });
+
+  it("escalates each credit for want of a deterministic warrant, and neither closes the period alone", () => {
+    const { trace } = of("demo-razorpay");
+    expect(trace.stop_reason).toBe("ESCALATED");
+    expect(trace.escalations.map((e) => [e.entity_id, e.reason, e.closes_alone])).toEqual([
+      ["bnk_RZPDEMOBATCH02", "NO_DETERMINISTIC_WARRANT", false],
+      ["bnk_RZPDEMOBATCH03", "NO_DETERMINISTIC_WARRANT", false],
+    ]);
   });
 });

@@ -226,3 +226,51 @@ describe("the committed test-mode recording", () => {
   });
 });
 
+// demo/demo-razorpay, rebuilt from the recording by `pnpm run razorpay:demo`.
+describe("the demo-razorpay dataset", () => {
+  const load = async () => {
+    const { readFileSync } = await import("node:fs");
+    const { loadSnapshot, RAZORPAY_FIXTURE_DIR } = await import("../src/razorpay/snapshot.js");
+    const { DEMO_RAZORPAY_FILE, demoJsonl, demoObservations } = await import("../src/razorpay/demo.js");
+    const root = new URL("../../../", import.meta.url);
+    const snapshot = loadSnapshot(new URL(`${RAZORPAY_FIXTURE_DIR}/snapshot.json`, root).pathname);
+    if (snapshot === null) throw new Error("snapshot.json is missing");
+    const seed = JSON.parse(readFileSync(new URL(`${RAZORPAY_FIXTURE_DIR}/seed.json`, root), "utf8")) as Parameters<
+      typeof demoObservations
+    >[1];
+    const committed = readFileSync(new URL(DEMO_RAZORPAY_FILE, root), "utf8");
+    return { snapshot, seed, committed, built: demoObservations(snapshot, seed), demoJsonl };
+  };
+
+  it("is exactly what the builder makes from the committed recording", async () => {
+    const { committed, built, demoJsonl } = await load();
+    expect(committed).toBe(demoJsonl(built));
+  });
+
+  it("carries every recorded order, payment and refund unchanged", async () => {
+    const { snapshot, built } = await load();
+    const payloads = (kind: string) => built.filter((o) => o.kind === kind).map((o) => o.payload);
+    expect(payloads("order")).toEqual(snapshot.orders);
+    expect(payloads("payment")).toEqual(snapshot.payments);
+    expect(payloads("refund")).toEqual(snapshot.refunds);
+  });
+
+  it("settles each payment and refund once, and nets every settlement to its bank credit", async () => {
+    const { snapshot, built } = await load();
+    const recon = built.flatMap((o) => (o.kind === "recon_line" ? [o.payload] : []));
+    expect(recon.map((r) => r.entity_id).sort()).toEqual(
+      [...snapshot.payments.map((p) => p.id), ...snapshot.refunds.map((r) => r.id)].sort(),
+    );
+    const bank = new Map(built.flatMap((o) => (o.kind === "bank_line" ? [[o.payload.bank_line_id.slice(4), o.payload]] : [])));
+    for (const o of built) {
+      if (o.kind !== "settlement") continue;
+      const rows = recon.filter((r) => r.settlement_id === o.payload.id);
+      expect(o.payload.amount).toBe(rows.reduce((n, r) => n + r.credit - r.debit, 0));
+      expect(bank.get(o.payload.id.slice(5))?.amount).toBe(o.payload.amount);
+    }
+    // The two ₹1,299 batches land as equal credits that name no reference.
+    const unreferenced = [...bank.values()].filter((b) => b.bank_ref === null);
+    expect(unreferenced.map((b) => b.amount)).toEqual([126_834, 126_834]);
+  });
+});
+

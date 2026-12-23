@@ -158,7 +158,7 @@ describe("POST /runs requires the dataset to be named", () => {
     expect(body.error).toBe("missing_dataset");
     // The refusal must be actionable: it names the field and the allowlist.
     expect(body.message).toContain("dataset");
-    expect(body.supported).toEqual(["demo-500", "demo-close", "demo-multi", "demo-backlog", "demo-narrations"]);
+    expect(body.supported).toEqual(["demo-500", "demo-close", "demo-multi", "demo-backlog", "demo-narrations", "demo-razorpay"]);
   });
 
   it("refuses an empty JSON object", async () => {
