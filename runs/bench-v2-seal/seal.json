@@ -1,0 +1,261 @@
+{
+  "benchmark": "bench-v2",
+  "sealed_at_head": "e98a4fd63ce4fa0d0e3eabf0b6767282518b74ce",
+  "prereg": {
+    "path": "docs/BENCH_V2_PREREGISTRATION.md",
+    "history": [
+      "a0448de4fdb4bf4d6e34764ed6799a837b40f526 2026-11-25T01:18:35+05:30 docs(bench-v2): revise the pre-registration on review — the probe arm, 17 seeds, the abstention-profile headline",
+      "63b434427a0815195a91238cbbc675da75585cde 2026-11-24T19:32:40+05:30 docs(bench-v2): pre-register bench-v2 — corpus, predicates, metrics, predictions and seal gates"
+    ],
+    "prereg_commit": "a0448de4fdb4bf4d6e34764ed6799a837b40f526",
+    "adding_commit": "63b434427a0815195a91238cbbc675da75585cde",
+    "prior_versions": [
+      "63b434427a0815195a91238cbbc675da75585cde 2026-11-24T19:32:40+05:30 docs(bench-v2): pre-register bench-v2 — corpus, predicates, metrics, predictions and seal gates"
+    ],
+    "commit_date": "2026-11-25T01:18:35+05:30",
+    "on_remote": [
+      "origin/HEAD -> origin/main",
+      "origin/feat/bench-v2-measurement",
+      "origin/fix/cli-run-composed",
+      "origin/main"
+    ],
+    "sha256_at_commit": "439f556f6524fa4e4a863686acf624f94f81de843a4958b5d5f518104b1d6363",
+    "sha256_working_tree": "439f556f6524fa4e4a863686acf624f94f81de843a4958b5d5f518104b1d6363"
+  },
+  "protected_paths": {
+    "paths": [
+      "runs/seal-v1.0.13",
+      "bench/test",
+      "bench/dev"
+    ],
+    "compared_against": "a0448de4fdb4bf4d6e34764ed6799a837b40f526"
+  },
+  "report": {
+    "path": "runs/bench-v2/report.json",
+    "sha256": "76daeda7a2557ff6d7a8ee27b320121e5a6f8d95755ab08400ac74b50de318f0"
+  },
+  "populations": {
+    "documented_truly_ambiguous": 279,
+    "documented_discriminable": 51
+  },
+  "headline": [
+    {
+      "block": "P",
+      "agent": "ASSAY",
+      "id": "M-A",
+      "numerator": 255,
+      "denominator": 255,
+      "excluded_by": {},
+      "value": 1
+    },
+    {
+      "block": "P",
+      "agent": "ASSAY",
+      "id": "M-B",
+      "numerator": 51,
+      "denominator": 51,
+      "excluded_by": {},
+      "value": 1
+    },
+    {
+      "block": "P",
+      "agent": "ASSAY",
+      "id": "M-C",
+      "numerator": 255,
+      "denominator": 306,
+      "excluded_by": {},
+      "value": 0.8333333333333334
+    },
+    {
+      "block": "P",
+      "agent": "A2-NOABSTAIN",
+      "id": "M-D",
+      "numerator": 71,
+      "denominator": 136,
+      "excluded_by": {
+        "EXCEPTED_NO_ALLOCATION": 119
+      },
+      "value": 0.5220588235294118
+    },
+    {
+      "block": "P",
+      "agent": "A2-NOABSTAIN",
+      "id": "M-D value",
+      "value_paise": 548143050,
+      "held_targets": 255,
+      "held_committed": 136,
+      "excluded_by": {
+        "EXCEPTED_NO_ALLOCATION": 119
+      }
+    },
+    {
+      "block": "P",
+      "agent": "ASSAY",
+      "id": "M-E",
+      "numerator": 204430,
+      "denominator": 306,
+      "excluded_by": {},
+      "value": 668.0718954248366
+    },
+    {
+      "block": "P",
+      "agent": "ASSAY",
+      "id": "M-F",
+      "numerator": 306,
+      "denominator": 306,
+      "excluded_by": {},
+      "value": 1
+    },
+    {
+      "block": "P",
+      "agent": "ASSAY",
+      "id": "M-G",
+      "numerator": 0,
+      "denominator": 204,
+      "excluded_by": {},
+      "value": 0
+    },
+    {
+      "block": "S",
+      "agent": "ASSAY",
+      "id": "M-A",
+      "numerator": 24,
+      "denominator": 24,
+      "excluded_by": {
+        "SEARCH_BOUND_ORACLE": 32
+      },
+      "value": 1
+    },
+    {
+      "block": "S",
+      "agent": "ASSAY",
+      "id": "M-B",
+      "numerator": 0,
+      "denominator": 0,
+      "excluded_by": {
+        "SEARCH_BOUND_ORACLE": 32
+      },
+      "value": "DENOMINATOR_EMPTY"
+    },
+    {
+      "block": "S",
+      "agent": "ASSAY",
+      "id": "M-C",
+      "numerator": 24,
+      "denominator": 24,
+      "excluded_by": {
+        "SEARCH_BOUND_ORACLE": 32
+      },
+      "value": 1
+    },
+    {
+      "block": "S",
+      "agent": "A2-NOABSTAIN",
+      "id": "M-D",
+      "numerator": 6,
+      "denominator": 12,
+      "excluded_by": {
+        "SEARCH_BOUND_ORACLE": 32,
+        "EXCEPTED_NO_ALLOCATION": 12
+      },
+      "value": 0.5
+    },
+    {
+      "block": "S",
+      "agent": "A2-NOABSTAIN",
+      "id": "M-D value",
+      "value_paise": 30693446,
+      "held_targets": 24,
+      "held_committed": 12,
+      "excluded_by": {
+        "SEARCH_BOUND_ORACLE": 32,
+        "EXCEPTED_NO_ALLOCATION": 12
+      }
+    },
+    {
+      "block": "S",
+      "agent": "ASSAY",
+      "id": "M-E",
+      "numerator": 8967,
+      "denominator": 24,
+      "excluded_by": {
+        "GAP_UNDEFINED": 32
+      },
+      "value": 373.625
+    },
+    {
+      "block": "S",
+      "agent": "ASSAY",
+      "id": "M-F",
+      "numerator": 56,
+      "denominator": 56,
+      "excluded_by": {},
+      "value": 1
+    },
+    {
+      "block": "S",
+      "agent": "ASSAY",
+      "id": "M-G",
+      "numerator": 0,
+      "denominator": 53,
+      "excluded_by": {
+        "SEARCH_BOUND_ORACLE": 32
+      },
+      "value": 0
+    }
+  ],
+  "test_seed_registry": {
+    "registry": "scripts/test-seed-registry.json",
+    "registry_sha256": "90aef9a0e64090022a991636688fc7792ad5f28ec47f8ab7be72a021e1946f85",
+    "corpus_seeds": [
+      9200,
+      9201,
+      9202,
+      9203,
+      9204,
+      9205,
+      9206,
+      9207,
+      9208,
+      9209,
+      9210,
+      9211,
+      9212,
+      9213,
+      9214,
+      9215,
+      9216,
+      9300,
+      9301,
+      9302,
+      9303,
+      9304
+    ]
+  },
+  "gates": [
+    {
+      "gate": "G-A",
+      "passed": true
+    },
+    {
+      "gate": "G-B",
+      "passed": true
+    },
+    {
+      "gate": "G-C",
+      "passed": true
+    },
+    {
+      "gate": "G-D",
+      "passed": true
+    },
+    {
+      "gate": "G-E",
+      "passed": true
+    },
+    {
+      "gate": "G-F",
+      "passed": true
+    }
+  ]
+}

@@ -136,11 +136,11 @@ describe("the tally", () => {
 });
 
 describe("the scoring entry point", () => {
-  it("refuses without exactly one of --corpus and --seeds, and scores nothing", async () => {
+  it("refuses without exactly one mode, or --verify with no report to reproduce, and scores nothing", async () => {
     const { benchV2Score } = await import("../src/bench-v2/command.js");
     const lines: string[] = [];
     const root = mkdtempSync(join(tmpdir(), "bench-v2-entry-"));
-    for (const argv of [[], ["--corpus", "--seeds", "1-2"], ["--seeds", "1-2"]]) {
+    for (const argv of [[], ["--corpus", "--seeds", "1-2"], ["--corpus", "--verify"], ["--seeds", "1-2"], ["--verify"]]) {
       expect(await benchV2Score({ argv, out: (l) => lines.push(l), root })).toBe(1);
     }
     expect(lines.every((l) => !l.startsWith("block"))).toBe(true);
