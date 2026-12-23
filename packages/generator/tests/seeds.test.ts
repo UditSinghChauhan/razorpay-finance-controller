@@ -130,3 +130,30 @@ describe("AL7 — the burned-seed successor rule", () => {
     expect(a.burns.map((x) => x.successor)).toStrictEqual(b.burns.map((x) => x.successor));
   });
 });
+
+// docs/BENCH_V2_PREREGISTRATION.md §2.2: the two corpus blocks, declared outside §6.1.
+// No corpus seed is spelled here: tests/test-seed-registry.test.ts forbids it.
+describe("bench-v2's corpus blocks", () => {
+  it("are block P (17 seeds) and block S (5 seeds), contiguous, with the pre-registered families", async () => {
+    const { BENCH_V2_BLOCKS } = await import("../src/seeds.js");
+    expect(BENCH_V2_BLOCKS.map((b) => [b.block, b.seeds.length, [...b.families]])).toEqual([
+      ["P", 17, ["A01", "A02", "A03", "A04", "B01"]],
+      ["S", 5, ["A05", "A01", "A03", "B01"]],
+    ]);
+    for (const b of BENCH_V2_BLOCKS) {
+      b.seeds.forEach((seed, i) => expect(seed).toBe((b.seeds[0] ?? 0) + i));
+    }
+  });
+
+  it("share no seed with the §6.1 table or with any seed a test uses (seal gate G-F)", async () => {
+    const { BENCH_V2_BLOCKS, isDeclaredSeed } = await import("../src/seeds.js");
+    const { readFileSync } = await import("node:fs");
+    const registry = JSON.parse(
+      readFileSync(new URL("../../../scripts/test-seed-registry.json", import.meta.url), "utf8"),
+    ) as { ranges: { from: number; to: number }[] };
+    for (const seed of BENCH_V2_BLOCKS.flatMap((b) => b.seeds)) {
+      expect(isDeclaredSeed(seed)).toBe(false);
+      expect(registry.ranges.some((r) => seed >= r.from && seed <= r.to)).toBe(false);
+    }
+  });
+});

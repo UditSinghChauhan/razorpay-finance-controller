@@ -72,8 +72,8 @@ export {
 } from "./generate.js";
 
 export {
-  type Burn, type SeedBlock, type Split, BurnRegister, DECLARED_SEEDS,
-  SEED_BLOCKS, blockOf, familiesFor, isDeclaredSeed,
+  type BenchV2Block, type Burn, type SeedBlock, type Split, BENCH_V2_BLOCKS, BurnRegister,
+  DECLARED_SEEDS, SEED_BLOCKS, blockOf, familiesFor, isDeclaredSeed,
 } from "./seeds.js";
 
 /**

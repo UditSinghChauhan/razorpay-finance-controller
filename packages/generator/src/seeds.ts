@@ -198,3 +198,25 @@ export class BurnRegister {
     }
   }
 }
+
+/**
+ * bench-v2's two corpus blocks (`docs/BENCH_V2_PREREGISTRATION.md §2.2`),
+ * declared here as `§8` item 2 requires, outside `§6.1`'s split table.
+ *
+ * TEST-only seeds in no `§6.1` block, so `isDeclaredSeed` stays false for them
+ * and `PREREGISTRATION.md`'s frozen table does not move. A refused seed is
+ * burned under `AL7`'s successor rule and replaced; nothing is re-run to pass.
+ */
+export interface BenchV2Block {
+  readonly block: "P" | "S";
+  readonly families: readonly FamilyId[];
+  readonly seeds: readonly number[];
+}
+
+const range = (from: number, to: number): readonly number[] =>
+  Object.freeze(Array.from({ length: to - from + 1 }, (_, i) => from + i));
+
+export const BENCH_V2_BLOCKS: readonly BenchV2Block[] = Object.freeze([
+  Object.freeze({ block: "P", families: Object.freeze(["A01", "A02", "A03", "A04", "B01"] as const), seeds: range(9200, 9216) }),
+  Object.freeze({ block: "S", families: Object.freeze(["A05", "A01", "A03", "B01"] as const), seeds: range(9300, 9304) }),
+]);
