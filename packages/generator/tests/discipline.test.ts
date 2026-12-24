@@ -127,12 +127,20 @@ describe("this milestone generates no benchmark data", () => {
   // M46's lesson — §9's own literals drifted from that constant once already —
   // so a version bump moves this allowance with it rather than silently
   // admitting a stale directory.
-  it("adds no run output beyond the committed sealed run", () => {
+  it("adds no run output beyond the committed sealed runs", () => {
+    // bench-v2 was scored once and sealed (docs/BENCH_V2_RESULTS.md): its report
+    // and seal are the only files those directories may hold. `tmp/` is the
+    // gitignored scratch the scoring run writes recon reports into.
+    const benchV2 = { "bench-v2": ["report.json"], "bench-v2-seal": ["seal.json"] };
     const sealedRun = `seal-v${BENCHMARK_VERSION}`;
     const unaccounted = readdirSync(join(REPO_ROOT, "runs")).filter(
-      (entry) => entry !== ".gitkeep" && entry !== sealedRun,
+      (entry) => entry !== ".gitkeep" && entry !== sealedRun && !(entry in benchV2),
     );
     expect(unaccounted).toStrictEqual([]);
+    for (const [dir, files] of Object.entries(benchV2)) {
+      const held = readdirSync(join(REPO_ROOT, "runs", dir)).filter((entry) => entry !== "tmp");
+      expect(held, dir).toStrictEqual(files);
+    }
   });
 
   it("involves no model: nothing in this package references a provider", () => {

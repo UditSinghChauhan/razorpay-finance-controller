@@ -1,7 +1,7 @@
 import { BENCH_V2_BLOCKS } from "@assay/generator";
 
 import { encodeJsonl } from "../artifacts/jsonl.js";
-import { diskSink, dirname, exists, join, resolve } from "../fs/io.js";
+import { diskSink, dirname, exists, join, readText, resolve } from "../fs/io.js";
 import { benchV2Report, scoreBenchV2Block, type BenchV2BlockScore } from "./score.js";
 
 /**
@@ -9,6 +9,7 @@ import { benchV2Report, scoreBenchV2Block, type BenchV2BlockScore } from "./scor
  *
  *   --seeds <from>-<to> --out <path>   a dry run at test seeds; the seal refuses its report (G-F)
  *   --corpus                            the pre-registered corpus, once: writes runs/bench-v2/report.json
+ *   --verify                            re-scores the corpus and checks it reproduces that report byte for byte
  *                                       and refuses if that file already exists
  *
  * The corpus run is the one step that cannot be repeated: once a corpus exists,
@@ -65,12 +66,19 @@ export async function benchV2Score({ argv, out, root }: BenchV2ScoreContext): Pr
 async function score(argv: readonly string[], out: (line: string) => void, root: string): Promise<void> {
   const sink = diskSink();
   const corpus = flagOf(argv, "corpus") === true;
+  const verify = flagOf(argv, "verify") === true;
   const seedsFlag = flagOf(argv, "seeds");
   const outFlag = flagOf(argv, "out");
-  if (corpus === (seedsFlag !== undefined)) {
-    throw new Error("usage: pnpm run bench-v2:score --seeds <from>-<to> --out <path>  |  pnpm run bench-v2:score --corpus");
+  if ([corpus, verify, seedsFlag !== undefined].filter(Boolean).length !== 1) {
+    throw new Error(
+      "usage: pnpm run bench-v2:score --seeds <from>-<to> --out <path>  |  --corpus  |  --verify",
+    );
   }
-  const reportPath = corpus ? join(root, CORPUS_REPORT) : typeof outFlag === "string" ? resolve(outFlag) : null;
+  const reportPath =
+    corpus || verify ? join(root, CORPUS_REPORT) : typeof outFlag === "string" ? resolve(outFlag) : null;
+  if (verify && !exists({ path: reportPath ?? "", zone: "SEAL" })) {
+    throw new Error(`${CORPUS_REPORT} does not exist: there is no corpus report to reproduce`);
+  }
   if (reportPath === null) throw new Error("a dry run needs --out <path>");
   if (corpus && exists({ path: reportPath, zone: "SEAL" })) {
     throw new Error(`${CORPUS_REPORT} already exists: the corpus is scored once and never overwritten`);
@@ -96,7 +104,15 @@ async function score(argv: readonly string[], out: (line: string) => void, root:
     summary(blockScore, out);
     scores.push(blockScore);
   }
+  const bytes = `${JSON.stringify(benchV2Report(scores), null, 2)}\n`;
+  if (verify) {
+    if (readText({ path: reportPath, zone: "SEAL" }) !== bytes) {
+      throw new Error(`the re-scored corpus does NOT reproduce ${CORPUS_REPORT}`);
+    }
+    out(`reproduced ${CORPUS_REPORT} byte for byte`);
+    return;
+  }
   if (corpus && exists({ path: reportPath, zone: "SEAL" })) throw new Error(`${CORPUS_REPORT} appeared during the run`);
-  sink.write(reportPath, `${JSON.stringify(benchV2Report(scores), null, 2)}\n`);
+  sink.write(reportPath, bytes);
   out(`report: ${reportPath}`);
 }

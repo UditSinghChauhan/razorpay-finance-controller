@@ -19,6 +19,10 @@ and gates.
    `gh api repos/UditSinghChauhan/razorpay-finance-controller/activity` and
    recorded in the results document beside the table (`§1` header).
 
+4. `pnpm run bench-v2:score --verify` re-scores the corpus and fails unless it
+   reproduces `runs/bench-v2/report.json` byte for byte. It writes nothing, so
+   anyone can check the sealed numbers without being able to replace them.
+
 A dry run at test seeds, `pnpm run bench-v2:score --seeds 7001-7002 --out <path>`,
 exercises the whole path. The seal refuses its report on G-F by design, because
 those seeds informed the predictions.
