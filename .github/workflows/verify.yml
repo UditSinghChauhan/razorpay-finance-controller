@@ -79,3 +79,6 @@ jobs:
 
       - name: Build apps/web
         run: pnpm --filter @assay/web build
+
+      - name: Build the hosted static demo
+        run: pnpm run demo:build

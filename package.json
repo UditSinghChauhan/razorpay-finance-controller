@@ -18,6 +18,8 @@
     "agent:report": "node --env-file-if-exists=.env --experimental-transform-types --disable-warning=ExperimentalWarning apps/api/bin/assay-api.mjs agent report",
     "razorpay:seed": "node --env-file-if-exists=.env --experimental-transform-types --disable-warning=ExperimentalWarning apps/api/bin/assay-api.mjs razorpay seed",
     "razorpay:record": "node --env-file-if-exists=.env --experimental-transform-types --disable-warning=ExperimentalWarning apps/api/bin/assay-api.mjs razorpay record",
+    "demo:build": "node --env-file-if-exists=.env --experimental-transform-types --disable-warning=ExperimentalWarning apps/api/bin/assay-api.mjs snapshot && node apps/web/node_modules/vite/bin/vite.js build apps/web --mode static",
+    "web:snapshot": "node --env-file-if-exists=.env --experimental-transform-types --disable-warning=ExperimentalWarning apps/api/bin/assay-api.mjs snapshot",
     "razorpay:demo": "node --env-file-if-exists=.env --experimental-transform-types --disable-warning=ExperimentalWarning apps/api/bin/assay-api.mjs razorpay demo",
     "bench-v2:score": "node --experimental-transform-types --disable-warning=ExperimentalWarning apps/cli/bin/assay-bench-v2.mjs",
     "verify:determinism": "node scripts/verify-determinism.mjs",

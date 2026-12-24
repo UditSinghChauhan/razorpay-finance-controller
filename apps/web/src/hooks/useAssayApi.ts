@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
+import { apiFetch } from "../lib/http.js";
+
 // ---------------------------------------------------------------------------
 // Types - mirrors the shapes apps/api returns.
 // ---------------------------------------------------------------------------
@@ -337,7 +339,7 @@ export function useCreateRun(): {
   const create = useCallback(async (dataset: string, llmProvider: RunMode = "offline") => {
     setState({ data: null, loading: true, error: null });
     try {
-      const res = await fetch("/api/runs", {
+      const res = await apiFetch("/api/runs", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ dataset, llm_provider: llmProvider }),
@@ -423,7 +425,7 @@ export type RehydrateOutcome =
  */
 export async function fetchRun(runId: string): Promise<RehydrateOutcome> {
   try {
-    const res = await fetch(`/api/runs/${encodeURIComponent(runId)}`);
+    const res = await apiFetch(`/api/runs/${encodeURIComponent(runId)}`);
     if (res.status === 404) {
       const body = (await res.json().catch(() => null)) as { error?: unknown } | null;
       const code = typeof body?.error === "string" ? body.error : null;
@@ -456,7 +458,7 @@ export function useCloseReport(runId: string | null): ApiState<CloseReport> {
     if (!runId) return;
     let cancelled = false;
     setState({ data: null, loading: true, error: null });
-    fetch(`/api/runs/${runId}/close`)
+    apiFetch(`/api/runs/${runId}/close`)
       .then((r) => { if (!r.ok) throw new Error(`${String(r.status)}`); return r.json() as Promise<CloseReport>; })
       .then((d) => { if (!cancelled) setState({ data: d, loading: false, error: null }); })
       .catch((e: unknown) => { if (!cancelled) setState({ data: null, loading: false, error: String(e) }); });
@@ -502,7 +504,7 @@ export function useInvestigation(runId: string | null): ApiState<Investigation> 
     if (!runId) return;
     let cancelled = false;
     setState({ data: null, loading: true, error: null });
-    fetch(`/api/runs/${runId}/investigation`)
+    apiFetch(`/api/runs/${runId}/investigation`)
       .then((r) => { if (!r.ok) throw new Error(`${String(r.status)}`); return r.json() as Promise<Investigation>; })
       .then((d) => { if (!cancelled) setState({ data: d, loading: false, error: null }); })
       .catch((e: unknown) => { if (!cancelled) setState({ data: null, loading: false, error: String(e) }); });
@@ -522,7 +524,7 @@ export function useExceptions(runId: string | null): ApiState<ExceptionsResponse
     if (!runId) return;
     let cancelled = false;
     setState({ data: null, loading: true, error: null });
-    fetch(`/api/runs/${runId}/exceptions`)
+    apiFetch(`/api/runs/${runId}/exceptions`)
       .then((r) => { if (!r.ok) throw new Error(`${String(r.status)}`); return r.json() as Promise<ExceptionsResponse>; })
       .then((d) => { if (!cancelled) setState({ data: d, loading: false, error: null }); })
       .catch((e: unknown) => { if (!cancelled) setState({ data: null, loading: false, error: String(e) }); });
@@ -548,7 +550,7 @@ export function useDecisionDetail(
     }
     let cancelled = false;
     setState({ data: null, loading: true, error: null });
-    fetch(`/api/runs/${runId}/decisions/${decisionId}`)
+    apiFetch(`/api/runs/${runId}/decisions/${decisionId}`)
       .then((r) => { if (!r.ok) throw new Error(`${String(r.status)}`); return r.json() as Promise<DecisionDetail>; })
       .then((d) => { if (!cancelled) setState({ data: d, loading: false, error: null }); })
       .catch((e: unknown) => { if (!cancelled) setState({ data: null, loading: false, error: String(e) }); });
@@ -582,7 +584,7 @@ export function useExplainDecision(): {
   const explain = useCallback(async (runId: string, decisionId: string) => {
     setState({ data: null, loading: true, error: null });
     try {
-      const res = await fetch(
+      const res = await apiFetch(
         `/api/runs/${runId}/decisions/${decisionId}/explain`,
         {
           method: "POST",
@@ -761,7 +763,7 @@ export function useController(): {
   const run = useCallback(async (method: "GET" | "POST", path: string) => {
     setState((prev) => ({ ...prev, loading: true, error: null }));
     try {
-      const res = await fetch(path, method === "POST" ? { method } : undefined);
+      const res = await apiFetch(path, method === "POST" ? { method } : undefined);
       if (!res.ok) {
         const body = await res.text().catch(() => "");
         throw new Error(`${String(res.status)}: ${body}`);
@@ -852,7 +854,7 @@ export function useLedgerVerify(): {
   const verify = useCallback(async (runId: string) => {
     setState({ data: null, loading: true, error: null });
     try {
-      const res = await fetch(`/api/runs/${runId}/ledger/verify`);
+      const res = await apiFetch(`/api/runs/${runId}/ledger/verify`);
       if (!res.ok) {
         const body = (await res.json().catch(() => null)) as { message?: string } | null;
         throw new Error(body?.message ?? `${String(res.status)}`);

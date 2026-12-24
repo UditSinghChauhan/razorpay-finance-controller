@@ -402,6 +402,11 @@ export const ENGINE_MODEL_USE =
  * (dated addition, 2026-12-13) consults the committed model recording, so the
  * offline sentence would be false for it.
  */
+/** Shown under Run Demo on the hosted build, which serves a recording of the real API. */
+export const STATIC_DEMO_NOTE =
+  "This hosted demo plays back answers recorded from the real engine, so it needs no server. " +
+  "Clone the repository to run it live.";
+
 export function engineModelUse(llmProvider: string): string {
   return llmProvider === "replay"
     ? "Model: recorded answers replayed, no network or key. The engine still makes every decision."
