@@ -20,6 +20,7 @@ import {
   AUTHORITY_ONE_LINE,
   CONTROLLER_NOT_RUN,
   engineModelUse,
+  STATIC_DEMO_NOTE,
   NO_MODEL_WRITES,
   periodStatusMeaning,
   PRODUCT_AGENTIC,
@@ -30,6 +31,7 @@ import {
   S5_COUNT_BASIS,
   VERIFY_LEDGER_TITLE,
 } from "../lib/copy.js";
+import { STATIC_DEMO } from "../lib/http.js";
 import { formatPaise, formatCount } from "../lib/format.js";
 import { scenarioFor, scenarioLabel } from "../lib/scenarios.js";
 
@@ -432,6 +434,11 @@ export function CommandCenter(): React.ReactElement {
         <p className="font-body-sm text-muted" style={{ textAlign: "center", maxWidth: 520, lineHeight: 1.6 }}>
           dataset: {dataset} &middot; {engineModelUse(scenarioFor(dataset)?.llmProvider ?? "offline")} No credentials required to run this.
         </p>
+        {STATIC_DEMO && (
+          <p className="font-body-sm text-muted" style={{ textAlign: "center", maxWidth: 520, lineHeight: 1.6 }}>
+            {STATIC_DEMO_NOTE}
+          </p>
+        )}
       </div>
     );
   }

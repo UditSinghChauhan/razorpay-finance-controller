@@ -14,8 +14,11 @@ import react from "@vitejs/plugin-react";
  *
  * Design system: assets/7df82212894c4f6c99c4f2b1e264b84d (Indigo v2)
  */
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [react()],
+  // `vite build --mode static` is the hosted demo: it reads the recorded
+  // snapshot instead of the API (src/lib/http.ts).
+  define: { __ASSAY_STATIC__: JSON.stringify(mode === "static") },
   server: {
     port: 5173,
     proxy: {
@@ -28,4 +31,4 @@ export default defineConfig({
       },
     },
   },
-});
+}));

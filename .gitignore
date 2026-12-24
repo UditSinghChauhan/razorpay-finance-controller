@@ -20,6 +20,8 @@ bench/test/**/*.sealed
 bench/dev/
 
 # --- Build / runtime ---
+# The static demo's data, rebuilt from the API by `pnpm run web:snapshot`.
+apps/web/public/api/
 node_modules/
 dist/
 build/
