@@ -80,5 +80,12 @@ jobs:
       - name: Build apps/web
         run: pnpm --filter @assay/web build
 
-      - name: Build the hosted static demo
+      # The host builds on the newest Node that package.json's engines range
+      # allows (24.x), so the demo build runs there too: a Node release that
+      # drops a flag the scripts pass fails here, not on the host.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Build the hosted static demo on Node 24
         run: pnpm run demo:build
