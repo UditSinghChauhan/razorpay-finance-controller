@@ -747,8 +747,10 @@ export function CommandCenter(): React.ReactElement {
 
       {/* What the agent looked at before deciding: each narration a model read
           and each probe, off the chain. Renders nothing for a run that took no
-          such step. Keyed by run for the reason the panel below is. */}
-      {run && <InvestigationTimeline key={run.run_id} runId={run.run_id} />}
+          such step. Keyed by run for the reason the panel below is. The two
+          keys differ on purpose: siblings that share a key confuse React's
+          reconciliation, which left every earlier timeline on screen. */}
+      {run && <InvestigationTimeline key={`investigation-${run.run_id}`} runId={run.run_id} />}
 
       {/* Close controller — packages/controller's trace over this sealed run.
           A second strip beneath the reconciliation pipeline above: the engine
@@ -762,7 +764,7 @@ export function CommandCenter(): React.ReactElement {
           figures until someone presses the button again. A trace is about
           exactly one run, so the panel's identity is that run. */}
       {run && (
-        <ControllerPanel key={run.run_id} runId={run.run_id} onTrace={onTrace} autoStart />
+        <ControllerPanel key={`controller-${run.run_id}`} runId={run.run_id} onTrace={onTrace} autoStart />
       )}
 
       {/* Live data indicator.
