@@ -7,8 +7,8 @@ to guess.** When the evidence admits more than one allocation of a settlement,
 and the books would differ materially between them, ASSAY abstains with a
 machine-checkable certificate and hands the case to a person.
 
-**Live demo:** LIVE_DEMO_URL. It plays back answers recorded from the real
-engine, so it needs no server, key or sign-in.
+**Live demo: [assay-blond.vercel.app](https://assay-blond.vercel.app/)**. It plays back answers
+recorded from the real engine, so it needs no server, key or sign-in.
 
 ![Run, controller outcome, investigation queue, ambiguity certificate and ledger verification on the demo-500 period](docs/assets/demo.gif)
 
