@@ -36,10 +36,12 @@ registerHooks({
 
 // `assay-api agent record|report` is the run-loop recorder (src/agent/main.ts),
 // `assay-api razorpay seed|record` the test-mode setup (src/razorpay/main.ts),
+// `assay-api explain record` the demo's recorded explanations (src/recorded-explanations/main.ts),
 // `assay-api snapshot` the static demo's data (src/snapshot/main.ts);
 // anything else starts the server.
 const ENTRY = {
   agent: "../src/agent/main.ts",
+  explain: "../src/recorded-explanations/main.ts",
   razorpay: "../src/razorpay/main.ts",
   snapshot: "../src/snapshot/main.ts",
 };

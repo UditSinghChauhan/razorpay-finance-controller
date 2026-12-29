@@ -7,6 +7,7 @@ import {
   AiExplanationResult,
 } from "../src/components/AiExplanation.js";
 import type { ExplanationResponse } from "../src/hooks/useAssayApi.js";
+import { explanationUnavailableMessage } from "../src/lib/copy.js";
 import { DECISION_DETAIL, RUN } from "./fixtures.js";
 
 /**
@@ -420,5 +421,28 @@ describe("the deterministic evidence summary", () => {
     expect(html).not.toContain("Model ");
     expect(html).not.toContain("via gemini");
     expect(html).not.toContain("via anthropic");
+  });
+});
+
+describe("a recorded answer, as the hosted demo serves it", () => {
+  const replayed = markup(
+    <AiExplanationResult
+      response={response({
+        provider: { provider: "replay", model_id: "gemini-3.1-flash-lite", requires_network: false, attempts: 1, latency_ms: 0 },
+      })}
+    />,
+  );
+
+  it("says the answer was recorded and names the model that wrote it", () => {
+    expect(replayed).toContain("Recorded answer");
+    expect(replayed).toContain("Recorded answer from gemini-3.1-flash-lite, replayed with no live call");
+    expect(replayed).not.toContain("via replay");
+  });
+
+  it("puts no server setup instructions in front of a visitor to the hosted build", () => {
+    const server = "ASSAY_EXPLAIN_PROVIDER is not set in this server process.";
+    expect(explanationUnavailableMessage(server, null, true)).not.toContain("ASSAY_EXPLAIN_PROVIDER");
+    expect(explanationUnavailableMessage(server, null, false)).toBe(server);
+    expect(explanationUnavailableMessage("No AI answer was recorded.", "replay", true)).toBe("No AI answer was recorded.");
   });
 });
