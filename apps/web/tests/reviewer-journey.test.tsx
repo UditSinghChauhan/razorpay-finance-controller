@@ -630,14 +630,17 @@ describe("the certificate answers the four questions a reviewer arrives with", (
     // scored units, so the sealed corpus posed the question this certificate
     // answers exactly zero times. The record on screen is a demonstration of
     // the mechanism and the benchmark reports no abstention rate at all.
-    expect(html).toContain("Benchmark boundary");
-    expect(html).toContain("zero truly ambiguous targets");
-    expect(html).toContain("demonstrated here rather than quantitatively measured");
+    // bench-v1 posed the question zero times; bench-v2 was built to pose it,
+    // and its sealed figures are the ones in README.md's results table.
+    expect(html).toContain("held no truly ambiguous case");
+    expect(html).toContain("held back all 255");
+    expect(html).toContain("0 of 204 single-match targets");
+    expect(html).toContain("on synthetic data");
   });
 
   it("states that boundary once, and does not turn into a disclaimer", () => {
     expect(CERTIFICATE_BENCHMARK_BOUNDARY.length).toBeLessThan(260);
-    expect(html.split("Benchmark boundary").length - 1).toBe(1);
+    expect(html.split("Benchmark:").length - 1).toBe(1);
   });
 
   it("leaves the certificate's own financial and evidence answers untouched", () => {

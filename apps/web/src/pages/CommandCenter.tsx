@@ -214,7 +214,7 @@ function RibbonCell({
       <p className="font-label-caps text-muted" style={{ marginBottom: 2 }}>{label}</p>
       <p className="font-headline-sm" style={accent !== undefined ? { color: accent } : {}}>
         {value}
-        {code !== undefined && code !== null && (
+        {code !== undefined && code !== null && code.replaceAll("_", " ").toLowerCase() !== value.toLowerCase() && (
           <span className="cell-id" style={{ fontSize: 10, marginLeft: 6 }}>{code}</span>
         )}
       </p>
@@ -531,9 +531,9 @@ export function CommandCenter(): React.ReactElement {
           value={formatCount(exceptions)}
           icon="warning"
           accentColor="var(--color-exception)"
-          trend={exceptions > 0 ? "requires investigation" : "none"}
-          trendDir={exceptions > 0 ? "down" : "neutral"}
-          isAlert={exceptions > 0}
+          trend={exceptions === 0 ? "none" : unresolvedPaise > 0 ? "requires investigation" : "none hold value in Suspense"}
+          trendDir={exceptions > 0 && unresolvedPaise > 0 ? "down" : "neutral"}
+          isAlert={exceptions > 0 && unresolvedPaise > 0}
         />
         <MetricCard
           label="Abstention Decisions"
@@ -778,7 +778,7 @@ export function CommandCenter(): React.ReactElement {
       {run && (
         <p className="font-body-sm text-muted" style={{ textAlign: "right", lineHeight: 1.6 }}>
           <span className="material-symbols-outlined" style={{ fontSize: 14, verticalAlign: "middle", color: "var(--color-reconciled)" }}>circle</span>
-          {" "}Live &mdash; run {run.run_id.substring(0, 12)}... &middot; period {run.dataset}{" "}
+          {" "}{STATIC_DEMO ? "Recorded" : "Live"} &mdash; run {run.run_id.substring(0, 12)}... &middot; period {run.dataset}{" "}
           &middot; engine {run.agent_id}
           <br />
           {engineModelUse(run.llm_provider)}

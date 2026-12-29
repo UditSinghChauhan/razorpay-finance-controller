@@ -9,7 +9,8 @@ import {
   type ApiState,
   type LedgerVerification,
 } from "../hooks/useAssayApi.js";
-import { AUDIT_SCOPE, VERIFY_LEDGER_TITLE } from "../lib/copy.js";
+import { AUDIT_SCOPE, VERIFY_LEDGER_TITLE, recordedProvenance } from "../lib/copy.js";
+import { STATIC_DEMO } from "../lib/http.js";
 import { formatCount, formatPaise } from "../lib/format.js";
 
 /**
@@ -281,7 +282,7 @@ function NamedChecks({ verification }: { verification: LedgerVerification }): Re
                 {presentation && (
                   <>
                     <p className="font-label-caps text-muted" style={{ fontSize: 9, marginBottom: 2 }}>
-                      {presentation.provenance}
+                      {recordedProvenance(presentation.provenance, STATIC_DEMO)}
                     </p>
                     <p className="font-body-sm text-muted" style={{ fontSize: 11, lineHeight: 1.6 }}>
                       {presentation.detail}
@@ -463,12 +464,18 @@ export function ChainVerification({
           <div style={{ maxWidth: 640 }}>
             <p className="font-label-caps font-label-section" style={{ display: "flex", alignItems: "center", gap: 6 }}>
               <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: 16, color: "var(--color-secondary)" }}>verified_user</span>
-              Tamper-evidence, checked live
+              {STATIC_DEMO ? "Tamper-evidence, as the API recomputed it" : "Tamper-evidence, checked live"}
             </p>
             {/* The sentence the whole page turns on. The cached G4 flag on the
                 close report is a value this run recorded when it ran; what
                 this button does is rebuild the chain and see where it lands. */}
             <p className="font-body-sm text-muted" style={{ marginTop: 4, lineHeight: 1.6 }}>
+              {STATIC_DEMO && (
+                <>
+                  On this hosted demo the result below was recorded from the real API when the demo
+                  was built. Run ASSAY yourself to recompute it on each press.{" "}
+                </>
+              )}
               This does not read a stored verdict. Each press re-hashes every event in sequence
               from the run&apos;s genesis hash forward, re-projects the balances from the event
               log, and reports where that recomputation lands — the run&apos;s own recorded

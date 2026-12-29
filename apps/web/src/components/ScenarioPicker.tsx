@@ -134,7 +134,7 @@ export function ScenarioPicker({
         className="font-body-sm text-muted"
         style={{ marginTop: 4, fontSize: 11, lineHeight: 1.6, maxWidth: 620 }}
       >
-        All four are product fixtures held outside the benchmark corpus &mdash; never
+        Every period here is a product fixture held outside the benchmark corpus &mdash; never
         scored, and never benchmark evidence.
       </p>
     </div>

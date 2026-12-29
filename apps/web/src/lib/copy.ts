@@ -76,7 +76,7 @@ export const RECONCILIATION_BASIS =
  */
 export const RECONCILIATION_SCOPE =
   "One view of a three-sided reconciliation, over this demo period only. The bank-leg and " +
-  "ledger-leg views are benchmark figures and are published in README.md from the sealed " +
+  "ledger-leg views are benchmark figures, published in the project's README from the sealed " +
   "run; this is not a benchmark result and supports no claim about coverage or harm.";
 
 /**
@@ -335,7 +335,7 @@ export const SCENARIO_LAB_HEADLINE =
 
 export const SCENARIO_LAB_SUBHEAD =
   "One frozen engine, one close gate, one controller policy. Only the period changes — " +
-  "no threshold, constraint or provider is configured differently between these four.";
+  "no threshold, constraint or provider is configured differently between these periods.";
 
 /**
  * What selecting a different period means, stated where the selection is made.
@@ -590,9 +590,9 @@ export function isApiUnreachable(message: string): boolean {
  * every field on this page is still the certificate's own.
  */
 export const CERTIFICATE_BENCHMARK_BOUNDARY =
-  "Benchmark boundary: the sealed TEST corpus contains zero truly ambiguous targets, so " +
-  "abstention is demonstrated here rather than quantitatively measured by the benchmark. " +
-  "See the README benchmark disclosures.";
+  "Benchmark: bench-v1's sealed corpus held no truly ambiguous case. The sealed bench-v2 run " +
+  "did: ASSAY held back all 255 and wrongly held back 0 of 204 single-match targets, on " +
+  "synthetic data. The README lists its misses.";
 
 /**
  * A run id that outlived the process holding it.
@@ -775,3 +775,13 @@ export const AUDIT_SCOPE =
  * scope obvious, but the name no longer contradicts it.
  */
 export const VERIFY_LEDGER_TITLE = "Verify Ledger";
+
+/**
+ * The hosted demo serves a recorded answer, so "this request" did not
+ * recompute anything; the API did, once, when the demo was built.
+ */
+export function recordedProvenance(provenance: string, staticDemo: boolean): string {
+  return staticDemo && provenance === "Recomputed by this request"
+    ? "Recomputed by the API when this demo was built"
+    : provenance;
+}

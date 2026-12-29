@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { RunContext } from "../src/context/RunContext.js";
 import type { ApiState, LedgerVerification } from "../src/hooks/useAssayApi.js";
+import { recordedProvenance } from "../src/lib/copy.js";
 import { AuditLogs, ChainVerification } from "../src/pages/AuditLogs.js";
 import { CLOSE_500, RUN, runContext } from "./fixtures.js";
 
@@ -379,5 +380,15 @@ describe("every figure is read from the response, not hardcoded", () => {
     const empty = render(state({ data: { ...SYNTHETIC, checks: [] } }), SYNTHETIC.run_id);
     expect(empty).toContain("Verification failed");
     expect(empty).not.toContain("Chain verified");
+  });
+});
+
+describe("Verify Ledger on the hosted demo", () => {
+  it("says the recomputation happened when the demo was built, not on this press", () => {
+    expect(recordedProvenance("Recomputed by this request", true)).toBe(
+      "Recomputed by the API when this demo was built",
+    );
+    expect(recordedProvenance("Recomputed by this request", false)).toBe("Recomputed by this request");
+    expect(recordedProvenance("Read from the sealed close gate", true)).toBe("Read from the sealed close gate");
   });
 });
