@@ -5,7 +5,13 @@ import {
   type ExplanationResponse,
   type GroundingCheckOutcome,
 } from "../hooks/useAssayApi.js";
-import { EXPLANATION_AUTHORITY_LINE, resolvedModelLine } from "../lib/copy.js";
+import {
+  EXPLANATION_AUTHORITY_LINE,
+  STATIC_EXPLAIN_NOTE,
+  explanationUnavailableMessage,
+  resolvedModelLine,
+} from "../lib/copy.js";
+import { STATIC_DEMO } from "../lib/http.js";
 import { stateBadge } from "../lib/format.js";
 
 /**
@@ -173,6 +179,7 @@ export function AiExplanationPrompt({
         on this page and puts it in plain language. It has no authority over the outcome and
         cannot change the certificate, the ledger or any amount. Resolving the allocation is a
         human action, not one this panel can take.
+        {STATIC_DEMO && <> {STATIC_EXPLAIN_NOTE}</>}
       </p>
       <button
         className="btn btn-secondary"
@@ -249,6 +256,9 @@ export function AiExplanationResult({
         <span className="font-body-sm text-muted" style={{ fontSize: 11 }}>
           decided deterministically &mdash; not by the model
         </span>
+        {provider?.provider === "replay" && (
+          <span className="badge badge-open" style={{ fontSize: 10 }}>Recorded answer</span>
+        )}
       </div>
 
       {status === "ok" && explanation !== null ? (
@@ -310,14 +320,14 @@ export function AiExplanationResult({
                 : "No AI explanation is available"}
             </p>
             <p className="font-body-sm" style={{ lineHeight: 1.6 }}>
-              {failure?.message ?? "The explanation service did not answer."}
+              {explanationUnavailableMessage(failure?.message, provider?.provider ?? null, STATIC_DEMO)}
             </p>
             <p className="font-body-sm text-muted" style={{ marginTop: "var(--space-sm)", fontSize: 11 }}>
               ASSAY&apos;s decision, its certificate and the ledger are unchanged. Everything
               shown on this page is the deterministic engine&apos;s evidence and is unaffected.
             </p>
             {fallback !== null && <EvidenceSummaryBlock fallback={fallback} />}
-            {onRetry !== undefined && (
+            {onRetry !== undefined && !STATIC_DEMO && (
               <button
                 className="btn btn-ghost"
                 onClick={onRetry}

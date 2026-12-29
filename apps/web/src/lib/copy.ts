@@ -462,7 +462,32 @@ export const EXPLANATION_AUTHORITY_LINE =
  * one place a provider name is a measurement rather than an assumption.
  */
 export function resolvedModelLine(modelId: string, provider: string): string {
-  return `Model ${modelId} via ${provider}`;
+  return provider === "replay"
+    ? `Recorded answer from ${modelId}, replayed with no live call`
+    : `Model ${modelId} via ${provider}`;
+}
+
+/** Under the Explain button on the hosted build, whose answers are recorded. */
+export const STATIC_EXPLAIN_NOTE =
+  "On this hosted demo the answer was recorded once from a real model and is replayed here. " +
+  "ASSAY runs the same checks on it as on a live answer.";
+
+/**
+ * Why there is no AI answer, in words for the reader of this build.
+ *
+ * The API's own reason for an unconfigured provider names the environment
+ * variable an operator sets, which is right on a server someone runs and
+ * meaningless on the hosted demo, where nobody can set it.
+ */
+export function explanationUnavailableMessage(
+  serverMessage: string | undefined,
+  answeredBy: string | null,
+  staticDemo: boolean,
+): string {
+  if (staticDemo && answeredBy === null) {
+    return "This hosted demo has no recorded AI answer for this decision. ASSAY's own summary of the same evidence is below.";
+  }
+  return serverMessage ?? "The explanation service did not answer.";
 }
 
 /**
